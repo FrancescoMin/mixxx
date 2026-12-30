@@ -54,6 +54,7 @@
       <attribute persist="true" config_key="[Skin],select_big_spinny_or_cover">0</attribute>
       <!-- ToDo: deck-independent vinyl controls? -->
       <attribute persist="true" config_key="[Skin],show_vinylcontrol">0</attribute>
+      <attribute persist="true" config_key="[Skin],show_drum_swap">1</attribute>
       <!-- Deck variant that is shown as soon as the mixer is hidden.
           See deck.xml and /helpers/skin_helper_deck_size.xml for documentation.
           0=mini 1=compact(default) 2=full deck -->
@@ -197,6 +198,7 @@
 
       <SetVariable name="AxesColor">#999</SetVariable>
       <SetVariable name="BeatColor">#999</SetVariable>
+      <SetVariable name="DownbeatColor">#ff3b30</SetVariable>
       <SetVariable name="PlayPosColor">#00c6ff</SetVariable>
       <SetVariable name="CueColor">#ff7a01</SetVariable>
       <SetVariable name="LoopColor">#00b400</SetVariable>
@@ -332,6 +334,7 @@
       <SetVariable name="SignalLowColor">red</SetVariable>
       <SetVariable name="AxesColor">#ffffff</SetVariable>
       <SetVariable name="BeatColor">#ffffff</SetVariable>
+      <SetVariable name="DownbeatColor">#ff3b30</SetVariable>
       <SetVariable name="PlayPosColor">#00c8ff</SetVariable>
       <SetVariable name="CueColor">#ff001c</SetVariable>
       <SetVariable name="LoopColor">#00ff00</SetVariable>

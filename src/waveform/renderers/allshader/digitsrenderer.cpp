@@ -22,8 +22,8 @@ using namespace rendergraph;
 
 namespace {
 
-// The texture will contain 12 characters: 10 digits, colon and dot
-constexpr int NUM_CHARS = 12;
+// The texture will contain 14 characters: 10 digits, colon, dot, plus and minus
+constexpr int NUM_CHARS = 14;
 
 // space around chars for blurred dark outline
 constexpr int OUTLINE_SIZE = 4;
@@ -31,7 +31,7 @@ constexpr int OUTLINE_SIZE = 4;
 constexpr int OUTLINE_ALPHA = 224;
 
 constexpr char indexToChar(int index) {
-    constexpr char str[] = "0123456789:.";
+    constexpr char str[] = "0123456789:.+-";
     return str[index];
 }
 constexpr int charToIndex(QChar ch) {
@@ -44,6 +44,12 @@ constexpr int charToIndex(QChar ch) {
     }
     if (ch == '.') {
         return 11;
+    }
+    if (ch == '+') {
+        return 12;
+    }
+    if (ch == '-') {
+        return 13;
     }
     DEBUG_ASSERT(false);
     return 11; // fallback to dot
@@ -70,6 +76,21 @@ allshader::DigitsRenderNode::~DigitsRenderNode() = default;
 
 float allshader::DigitsRenderNode::height() const {
     return m_height;
+}
+
+float allshader::DigitsRenderNode::measureWidth(const QString& s) const {
+    if (s.isEmpty()) {
+        return 0.f;
+    }
+    const float space = static_cast<float>(m_penWidth) / 2;
+    float w = 0.f;
+    for (int i = 0; i < s.length(); ++i) {
+        if (i > 0) {
+            w -= space;
+        }
+        w += m_width[charToIndex(s[i])];
+    }
+    return w;
 }
 
 void allshader::DigitsRenderNode::updateTexture(rendergraph::Context* pContext,
@@ -236,6 +257,31 @@ void allshader::DigitsRenderNode::update(
                 x,
                 y,
                 s2);
+    }
+
+    DEBUG_ASSERT(reserved == vertexUpdater.index());
+    markDirtyGeometry();
+    markDirtyMaterial();
+}
+
+void allshader::DigitsRenderNode::updateLabels(const std::vector<Label>& labels) {
+    if (labels.empty()) {
+        clear();
+        return;
+    }
+    const int numVerticesPerRectangle = 6;
+    int totalChars = 0;
+    for (const auto& label : labels) {
+        totalChars += label.text.length();
+    }
+    const int reserved = totalChars * numVerticesPerRectangle;
+    geometry().allocate(reserved);
+    TexturedVertexUpdater vertexUpdater{geometry().vertexDataAs<Geometry::TexturedPoint2D>()};
+
+    for (const auto& label : labels) {
+        if (!label.text.isEmpty()) {
+            addVertices(vertexUpdater, label.x, label.y, label.text);
+        }
     }
 
     DEBUG_ASSERT(reserved == vertexUpdater.index());

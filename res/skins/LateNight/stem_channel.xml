@@ -35,18 +35,16 @@
         </State>
         <Connection>
           <ButtonState>LeftButton</ButtonState>
-          <ConfigKey><Variable name="StemGroup"/>,mute_toggle</ConfigKey>
+          <ConfigKey><Variable name="StemGroup"/>,mute</ConfigKey>
           <Transform>
             <Not/>
           </Transform>
         </Connection>
         <Connection>
-          <ButtonState>LeftButton</ButtonState>
-          <ConfigKey><Variable name="StemGroup"/>,mute</ConfigKey>
-            <ConnectValueFromWidget>true</ConnectValueFromWidget>
-          <Transform>
-            <Not/>
-          </Transform>
+          <ButtonState>RightButton</ButtonState>
+          <ConfigKey><Variable name="StemGroup"/>,solo_toggle</ConfigKey>
+          <EmitOnDownPress>true</EmitOnDownPress>
+          <ConnectValueToWidget>false</ConnectValueToWidget>
         </Connection>
       </PushButton>
 

@@ -90,6 +90,12 @@ const ConfigKey kFrameRateKey =
         ConfigKey(kWaveformGroup, QStringLiteral("FrameRate"));
 const ConfigKey kVSyncKey = ConfigKey(kWaveformGroup, QStringLiteral("VSync"));
 const ConfigKey kBeatGridAlpha = ConfigKey(kWaveformGroup, QStringLiteral("beatGridAlpha"));
+const ConfigKey kBeatGridHighlightDownbeats =
+        ConfigKey(kWaveformGroup, QStringLiteral("BeatGridHighlightDownbeats"));
+const ConfigKey kBeatGridShowBarNumbers =
+        ConfigKey(kWaveformGroup, QStringLiteral("BeatGridShowBarNumbers"));
+const ConfigKey kHotcueBarDistances =
+        ConfigKey(kWaveformGroup, QStringLiteral("HotcueBarDistances"));
 
 ConfigKey visualGainKey(int index) {
     return ConfigKey(kWaveformGroup, QStringLiteral("VisualGain_") + QString::number(index));
@@ -149,6 +155,9 @@ WaveformWidgetFactory::WaveformWidgetFactory()
           m_openGlesAvailable(false),
           m_openGLShaderAvailable(false),
           m_beatGridAlpha(90),
+          m_beatGridHighlightDownbeats(kBeatGridHighlightDownbeatsDefault),
+          m_beatGridShowBarNumbers(kBeatGridShowBarNumbersDefault),
+          m_hotcueBarDistances(kHotcueBarDistancesDefault),
           m_pVsyncThread(nullptr),
           m_pGuiTick(nullptr),
           m_pVisualsManager(nullptr),
@@ -427,6 +436,18 @@ bool WaveformWidgetFactory::setConfig(UserSettingsPointer config) {
 
     int beatGridAlpha = m_config->getValue(kBeatGridAlpha, m_beatGridAlpha);
     setDisplayBeatGridAlpha(beatGridAlpha);
+
+    bool highlightDownbeats = m_config->getValue(
+            kBeatGridHighlightDownbeats, m_beatGridHighlightDownbeats);
+    setBeatGridHighlightDownbeats(highlightDownbeats);
+
+    bool showBarNumbers = m_config->getValue(
+            kBeatGridShowBarNumbers, m_beatGridShowBarNumbers);
+    setBeatGridShowBarNumbers(showBarNumbers);
+
+    bool hotcueBarDistances = m_config->getValue(
+            kHotcueBarDistances, m_hotcueBarDistances);
+    setHotcueBarDistances(hotcueBarDistances);
 
     WaveformWidgetType::Type type = static_cast<WaveformWidgetType::Type>(
             m_config->getValueString(kWaveformTypeKey).toInt(&ok));
@@ -789,6 +810,27 @@ void WaveformWidgetFactory::setDisplayBeatGridAlpha(int alpha) {
 
     for (const auto& holder : std::as_const(m_waveformWidgetHolders)) {
         holder.m_pWaveformWidget->setDisplayBeatGridAlpha(m_beatGridAlpha);
+    }
+}
+
+void WaveformWidgetFactory::setBeatGridHighlightDownbeats(bool value) {
+    m_beatGridHighlightDownbeats = value;
+    if (m_config) {
+        m_config->setValue(kBeatGridHighlightDownbeats, m_beatGridHighlightDownbeats);
+    }
+}
+
+void WaveformWidgetFactory::setBeatGridShowBarNumbers(bool value) {
+    m_beatGridShowBarNumbers = value;
+    if (m_config) {
+        m_config->setValue(kBeatGridShowBarNumbers, m_beatGridShowBarNumbers);
+    }
+}
+
+void WaveformWidgetFactory::setHotcueBarDistances(bool value) {
+    m_hotcueBarDistances = value;
+    if (m_config) {
+        m_config->setValue(kHotcueBarDistances, m_hotcueBarDistances);
     }
 }
 

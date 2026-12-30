@@ -1453,6 +1453,16 @@ add_library(
   src/engine/filters/enginefilterbutterworth4.cpp
   src/engine/filters/enginefilterbutterworth8.cpp
   src/engine/filters/enginefilterlinkwitzriley2.cpp
+  src/engine/groove/drumfxbus.cpp
+  src/engine/groove/groovebank.cpp
+  src/engine/groove/drumswap.cpp
+  src/engine/groove/grooveloopplayer.cpp
+  src/engine/groove/ai/aimodeldownloader.cpp
+  src/engine/groove/ai/onnxdrumsseparator.cpp
+  src/engine/groove/ai/permanentstemstore.cpp
+  src/engine/groove/ai/ramstemmanager.cpp
+  src/engine/groove/ai/ramstemtrackbuffer.cpp
+  src/engine/groove/ai/stemmp4writer.cpp
   src/engine/filters/enginefilterlinkwitzriley4.cpp
   src/engine/filters/enginefilterlinkwitzriley8.cpp
   src/engine/filters/enginefiltermoogladder4.cpp
@@ -3051,7 +3061,11 @@ if(STEM)
       src/sources/soundsourcestem.cpp
       src/track/steminfoimporter.cpp
       src/track/steminfo.cpp
+      src/preferences/dialog/dlgprefgroove.cpp
       src/widget/wtrackstemmenu.cpp
+      src/widget/wgrooveslotlabel.cpp
+      src/widget/wgrooveslotbutton.cpp
+      src/widget/wgroovebatchpill.cpp
       src/widget/wstemlabel.cpp
   )
   if(QOPENGL)
@@ -3059,6 +3073,40 @@ if(STEM)
       mixxx-lib
       PRIVATE src/waveform/renderers/allshader/waveformrendererstem.cpp
     )
+  endif()
+
+  # Drum Swap AI Stems (ONNX Runtime DirectML on Windows x64)
+  option(GROOVE_AI_STEMS "Enable AI On-Load Stems via ONNX Runtime DirectML" ON)
+  set(ONNXRUNTIME_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/buildenv/onnxruntime-directml"
+    CACHE PATH "Root directory of extracted Microsoft.ML.OnnxRuntime.DirectML NuGet package")
+  set(GROOVE_AI_STEMS_FOUND FALSE)
+  if(GROOVE_AI_STEMS)
+    set(_ort_inc "${ONNXRUNTIME_ROOT}/build/native/include")
+    set(_ort_native "${ONNXRUNTIME_ROOT}/runtimes/win-x64/native")
+    if(EXISTS "${_ort_inc}/onnxruntime_cxx_api.h" AND EXISTS "${_ort_native}/onnxruntime.lib")
+      set(GROOVE_AI_STEMS_FOUND TRUE)
+      set(GROOVE_AI_STEMS_DLL_DIR "${_ort_native}")
+      message(STATUS "Found ONNX Runtime DirectML: ${ONNXRUNTIME_ROOT}")
+      target_compile_definitions(mixxx-lib PUBLIC __GROOVE_AI_STEMS__)
+      target_include_directories(mixxx-lib SYSTEM PRIVATE "${_ort_inc}")
+      target_link_libraries(mixxx-lib PRIVATE "${_ort_native}/onnxruntime.lib")
+      if(WIN32)
+        target_compile_definitions(mixxx-lib PUBLIC __GROOVE_AI_DIRECTML__)
+      endif()
+      foreach(_ort_dll onnxruntime.dll onnxruntime_providers_shared.dll DirectML.dll)
+        if(EXISTS "${_ort_native}/${_ort_dll}")
+          add_custom_command(
+            TARGET mixxx POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+              "${_ort_native}/${_ort_dll}"
+              "$<TARGET_FILE_DIR:mixxx>/${_ort_dll}"
+            COMMENT "Copying ${_ort_dll} for Groove AI Stems"
+          )
+        endif()
+      endforeach()
+    else()
+      message(STATUS "ONNX Runtime DirectML not found at ${ONNXRUNTIME_ROOT}; building Groove AI Stems without ONNX backend")
+    endif()
   endif()
 endif()
 
@@ -3118,6 +3166,19 @@ if(BUILD_TESTING)
     src/test/enginemixertest.cpp
     src/test/enginemicrophonetest.cpp
     src/test/enginesynctest.cpp
+    src/test/aimodeldownloader_test.cpp
+    src/test/drumfxbus_test.cpp
+    src/test/grooveloopplayer_test.cpp
+    src/test/ramstemcache_test.cpp
+    src/test/stemmp4writer_test.cpp
+    src/test/groove_step4_behavioral_test.cpp
+    src/test/groove_step5_behavioral_test.cpp
+    src/test/groove_step6_behavioral_test.cpp
+    src/test/groove_step7_behavioral_test.cpp
+    src/test/groove_step8_behavioral_test.cpp
+    src/test/groove_step9_polish_test.cpp
+    src/test/groove_step10_perf_ux_test.cpp
+    src/test/groove_step11_opt_ux_test.cpp
     src/test/fileinfo_test.cpp
     src/test/frametest.cpp
     src/test/globaltrackcache_test.cpp
@@ -3255,6 +3316,19 @@ if(BUILD_TESTING)
     mixxx-test
     PRIVATE mixxx-lib mixxx-gitinfostore GTest::gtest GTest::gmock
   )
+  if(GROOVE_AI_STEMS_FOUND)
+    foreach(_ort_dll onnxruntime.dll onnxruntime_providers_shared.dll DirectML.dll)
+      if(EXISTS "${GROOVE_AI_STEMS_DLL_DIR}/${_ort_dll}")
+        add_custom_command(
+          TARGET mixxx-test POST_BUILD
+          COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${GROOVE_AI_STEMS_DLL_DIR}/${_ort_dll}"
+            "$<TARGET_FILE_DIR:mixxx-test>/${_ort_dll}"
+          COMMENT "Copying ${_ort_dll} for mixxx-test"
+        )
+      endif()
+    endforeach()
+  endif()
 
   if(BUILD_BENCH)
     add_compile_definitions(USE_BENCH)

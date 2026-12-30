@@ -1,13 +1,24 @@
 #include "mixer/playermanager.h"
 
+#include <QMetaObject>
 #include <QMutexLocker>
+#include <QPointer>
 #include <QRegularExpression>
+#include <QTimer>
 
 #include "audio/types.h"
 #include "control/controlobject.h"
+#include "control/controlpushbutton.h"
 #include "effects/effectsmanager.h"
 #include "engine/channels/enginedeck.h"
+#ifdef __STEM__
+#include "engine/groove/ai/permanentstemstore.h"
+#include "engine/groove/ai/ramstemmanager.h"
+#include "engine/groove/ai/stemmp4writer.h"
+#include "engine/groove/groovebank.h"
+#endif
 #include "engine/enginemixer.h"
+#include "library/dateformatbroadcaster.h"
 #include "library/library.h"
 #include "library/trackcollectionmanager.h"
 #include "mixer/auxiliary.h"
@@ -135,6 +146,322 @@ PlayerManager::PlayerManager(UserSettingsPointer pConfig,
     // This is parented to the PlayerManager so does not need to be deleted
     m_pSamplerBank = new SamplerBank(m_pConfig, this);
 
+#ifdef __STEM__
+    m_pGrooveBank = std::make_unique<mixxx::groove::GrooveBank>();
+    const bool persistCaptured = m_pConfig->getValue(
+            ConfigKey(QStringLiteral("[DrumSwap]"),
+                    QStringLiteral("persist_captured_loops")),
+            false);
+    const QString grooveLoopsDir = effectiveGrooveLoopsDir();
+    const QString capturedDir = grooveLoopsDir + QStringLiteral("/captured");
+    m_pGrooveBank->configureCapturedPersistence(persistCaptured, capturedDir);
+
+    const QStringList grooveDirs = {
+            grooveLoopsDir,
+            m_pConfig->getSettingsPath() + QStringLiteral("/groove_loops"),
+            m_pConfig->getResourcePath() + QStringLiteral("/groove_loops"),
+    };
+    std::array<QString, mixxx::groove::kNumGrooveSlots> explicitSlotFiles;
+    for (int i = 0; i < mixxx::groove::kNumGrooveSlots; ++i) {
+        explicitSlotFiles[static_cast<std::size_t>(i)] = m_pConfig->getValue<QString>(
+                ConfigKey(QStringLiteral("[DrumSwap]"),
+                        QStringLiteral("slot_%1_file").arg(i)),
+                QString()).trimmed();
+    }
+    const QString slotsMetaPath = grooveLoopsDir + QStringLiteral("/slots_meta.json");
+    const double initialSampleRate = ControlObject::get(
+            ConfigKey(QStringLiteral("[App]"), QStringLiteral("samplerate")));
+    m_pGrooveBank->loadPresetsFromDirectoriesAsync(
+            grooveDirs,
+            initialSampleRate > 0.0 ? initialSampleRate : 44100.0,
+            false,
+            explicitSlotFiles,
+            slotsMetaPath);
+
+    const QStringList aiModelDirs = {
+            m_pConfig->getSettingsPath() + QStringLiteral("/models"),
+            m_pConfig->getResourcePath() + QStringLiteral("/models"),
+    };
+    const int aiCacheMb = std::clamp(
+            m_pConfig->getValue(ConfigKey(QStringLiteral("[DrumSwap]"),
+                                        QStringLiteral("ai_stem_cache_mb")),
+                    1024),
+            256,
+            4096);
+    const QString aiBackendStr = m_pConfig->getValue<QString>(
+            ConfigKey(QStringLiteral("[DrumSwap]"),
+                    QStringLiteral("ai_stem_backend")),
+            QStringLiteral("auto"));
+    const auto aiBackendPref = mixxx::groove::ai::parseBackendPreference(aiBackendStr);
+    const int aiCpuThreads = std::clamp(
+            m_pConfig->getValue(ConfigKey(QStringLiteral("[DrumSwap]"),
+                                        QStringLiteral("ai_stem_cpu_threads")),
+                    0),
+            0,
+            64);
+    const QString aiDmlFailedFingerprint = m_pConfig->getValue<QString>(
+            ConfigKey(QStringLiteral("[DrumSwap]"),
+                    QStringLiteral("ai_stem_dml_failed_fingerprint")),
+            QString());
+    const QString aiModelOverride = m_pConfig->getValue<QString>(
+            ConfigKey(QStringLiteral("[DrumSwap]"),
+                    QStringLiteral("ai_stem_model")),
+            QString());
+    const QString aiFourStemModelOverride = m_pConfig->getValue<QString>(
+            ConfigKey(QStringLiteral("[DrumSwap]"),
+                    QStringLiteral("ai_4stem_model")),
+            QString());
+    const bool aiFinishUnloaded = m_pConfig->getValue(
+            ConfigKey(QStringLiteral("[DrumSwap]"),
+                    QStringLiteral("ai_stem_finish_unloaded")),
+            false);
+    const int savedAiStemMode = std::clamp(
+            m_pConfig->getValue(ConfigKey(QStringLiteral("[DrumSwap]"),
+                                        QStringLiteral("ai_stem_mode")),
+                    0),
+            0,
+            1);
+    const int savedAiStemStorage = std::clamp(
+            m_pConfig->getValue(ConfigKey(QStringLiteral("[DrumSwap]"),
+                                        QStringLiteral("ai_stem_storage")),
+                    0),
+            0,
+            1);
+    const QString aiStemDirOverride = m_pConfig->getValue<QString>(
+            ConfigKey(QStringLiteral("[DrumSwap]"),
+                    QStringLiteral("ai_stem_dir")),
+            QString());
+    const QString aiStemDir = aiStemDirOverride.trimmed().isEmpty()
+            ? defaultAiStemCacheDir()
+            : aiStemDirOverride.trimmed();
+    const bool aiStemSidecar = m_pConfig->getValue(
+            ConfigKey(QStringLiteral("[DrumSwap]"),
+                    QStringLiteral("ai_stem_sidecar")),
+            false);
+    const int aiStemBitrateKbps = std::clamp(
+            m_pConfig->getValue(ConfigKey(QStringLiteral("[DrumSwap]"),
+                                        QStringLiteral("ai_stem_bitrate_kbps")),
+                    mixxx::groove::ai::StemMp4Writer::kDefaultBitrateKbps),
+            mixxx::groove::ai::StemMp4Writer::kMinBitrateKbps,
+            mixxx::groove::ai::StemMp4Writer::kMaxBitrateKbps);
+    const auto aiStemCodec = mixxx::groove::ai::parseStemAudioCodec(
+            m_pConfig->getValue<QString>(
+                    ConfigKey(QStringLiteral("[DrumSwap]"),
+                            QStringLiteral("ai_stem_codec")),
+                    QStringLiteral("aac")));
+    const int aiStemDiskQuotaMb = std::max(
+            0,
+            m_pConfig->getValue(ConfigKey(QStringLiteral("[DrumSwap]"),
+                                        QStringLiteral("ai_stem_disk_quota_mb")),
+                    0));
+
+    m_pPermanentStemStore = std::make_unique<mixxx::groove::ai::PermanentStemStore>(
+            aiStemDir,
+            aiStemSidecar,
+            aiStemCodec,
+            aiStemBitrateKbps,
+            static_cast<uint64_t>(aiStemDiskQuotaMb) * 1024ULL * 1024ULL);
+    mixxx::groove::ai::PermanentStemStore::setActiveInstance(m_pPermanentStemStore.get());
+    m_pPermanentStemStore->cleanupStaleTempFiles();
+    m_pPermanentStemStore->refreshDiskMetrics();
+    if (aiStemDiskQuotaMb > 0) {
+        m_pPermanentStemStore->enforceDiskQuota();
+    }
+
+    kLogger.info() << "DrumSwap config: ai_stem_backend="
+                   << mixxx::groove::ai::backendPreferenceToString(aiBackendPref)
+                   << "ai_stem_cpu_threads=" << aiCpuThreads
+                   << "ai_stem_cache_mb=" << aiCacheMb
+                   << "ai_stem_mode=" << savedAiStemMode
+                   << "ai_stem_storage=" << savedAiStemStorage
+                   << "ai_stem_dir=" << aiStemDir
+                   << "ai_stem_sidecar=" << aiStemSidecar
+                   << "ai_stem_codec=" << mixxx::groove::ai::stemAudioCodecToString(aiStemCodec)
+                   << "ai_stem_bitrate_kbps=" << aiStemBitrateKbps
+                   << "ai_stem_disk_quota_mb=" << aiStemDiskQuotaMb
+                   << "ai_stem_finish_unloaded=" << aiFinishUnloaded
+                   << "persist_captured_loops=" << persistCaptured;
+    m_pRamStemManager = std::make_unique<mixxx::groove::ai::RamStemManager>(
+            aiModelDirs,
+            static_cast<std::size_t>(aiCacheMb) * 1024ULL * 1024ULL,
+            aiBackendPref,
+            aiModelOverride,
+            aiFourStemModelOverride,
+            aiCpuThreads,
+            aiDmlFailedFingerprint);
+    QPointer<PlayerManager> pSelf(this);
+    m_pRamStemManager->setDirectMlFallbackCallback(
+            [pSelf](const QString& fingerprint, const QString& reason) {
+                if (!pSelf) {
+                    return;
+                }
+                QMetaObject::invokeMethod(
+                        pSelf,
+                        [pSelf, fingerprint, reason]() {
+                            if (pSelf && pSelf->m_pConfig && !fingerprint.isEmpty()) {
+                                pSelf->m_pConfig->setValue(
+                                        ConfigKey(QStringLiteral("[DrumSwap]"),
+                                                QStringLiteral("ai_stem_dml_failed_fingerprint")),
+                                        fingerprint);
+                                kLogger.info()
+                                        << "Persisted DirectML fallback fingerprint for future startups:"
+                                        << fingerprint << "reason=" << reason;
+                            }
+                        },
+                        Qt::QueuedConnection);
+            });
+    m_pRamStemManager->setFinishUnloaded(aiFinishUnloaded);
+    const int aiIdleReleaseSec = std::clamp(
+            m_pConfig->getValue(
+                    ConfigKey(QStringLiteral("[DrumSwap]"),
+                            QStringLiteral("ai_stem_idle_release_sec")),
+                    mixxx::groove::ai::RamStemManager::kDefaultIdleSessionReleaseSec),
+            0,
+            3600);
+    m_pRamStemManager->setIdleSessionReleaseSeconds(aiIdleReleaseSec);
+    m_pRamStemManager->setPermanentStemStore(m_pPermanentStemStore.get());
+
+    const bool storageAvailable =
+            mixxx::groove::ai::StemMp4Writer::isEncoderAvailable(aiStemCodec) &&
+            m_pRamStemManager->isFourStemAvailable();
+    // Standard NI `.stem.mp4` requires all 4 stems: promote initial mode to 4S when
+    // permanent `.STEM` storage is persisted and available.
+    const int effectiveInitialMode =
+            (savedAiStemStorage == 1 && storageAvailable) ? 1 : savedAiStemMode;
+    m_pRamStemManager->setPreferredMode(
+            effectiveInitialMode == 1
+                    ? mixxx::groove::ai::AiStemMode::FourStem
+                    : mixxx::groove::ai::AiStemMode::TwoStem);
+    m_pRamStemManager->setAutoSavePermanent(savedAiStemStorage == 1 && storageAvailable);
+
+    const QString kGrooveCfgGroup = QStringLiteral("[DrumSwap]");
+    m_pCOAiStemMode = std::make_unique<ControlPushButton>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_stem_mode")));
+    m_pCOAiStemMode->setButtonMode(mixxx::control::ButtonMode::Toggle);
+    m_pCOAiStemMode->set(static_cast<double>(effectiveInitialMode));
+    connect(m_pCOAiStemMode.get(),
+            &ControlObject::valueChanged,
+            this,
+            &PlayerManager::slotAiStemModeChanged,
+            Qt::DirectConnection);
+
+    m_pCOAiFourStemAvailable = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_4stem_available")));
+    m_pCOAiFourStemAvailable->setReadOnly();
+    m_pCOAiFourStemAvailable->forceSet(m_pRamStemManager->isFourStemAvailable() ? 1.0 : 0.0);
+
+    m_pCOAiStemModeDisplay = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_stem_mode_display")));
+    m_pCOAiStemModeDisplay->setReadOnly();
+
+    m_pCOAiStemStorage = std::make_unique<ControlPushButton>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_stem_storage")));
+    m_pCOAiStemStorage->setButtonMode(mixxx::control::ButtonMode::Toggle);
+    m_pCOAiStemStorage->set(static_cast<double>(savedAiStemStorage));
+    connect(m_pCOAiStemStorage.get(),
+            &ControlObject::valueChanged,
+            this,
+            &PlayerManager::slotAiStemStorageChanged,
+            Qt::DirectConnection);
+
+    m_pCOAiStemStorageAvailable = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_stem_storage_available")));
+    m_pCOAiStemStorageAvailable->setReadOnly();
+    m_pCOAiStemStorageAvailable->forceSet(storageAvailable ? 1.0 : 0.0);
+
+    m_pCOAiStemStorageDisplay = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_stem_storage_display")));
+    m_pCOAiStemStorageDisplay->setReadOnly();
+
+    m_pCOAiCacheTracks = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_cache_tracks")));
+    m_pCOAiCacheTracks->setReadOnly();
+    m_pCOAiCacheTracks->forceSet(0.0);
+
+    m_pCOAiCacheMb = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_cache_mb")));
+    m_pCOAiCacheMb->setReadOnly();
+    m_pCOAiCacheMb->forceSet(0.0);
+
+    m_pCOAiCacheLimitMb = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_cache_limit_mb")));
+    m_pCOAiCacheLimitMb->setReadOnly();
+    m_pCOAiCacheLimitMb->forceSet(static_cast<double>(aiCacheMb));
+
+    m_pCOAiDiskCacheTracks = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_disk_cache_tracks")));
+    m_pCOAiDiskCacheTracks->setReadOnly();
+    m_pCOAiDiskCacheTracks->forceSet(0.0);
+
+    m_pCOAiDiskCacheMb = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_disk_cache_mb")));
+    m_pCOAiDiskCacheMb->setReadOnly();
+    m_pCOAiDiskCacheMb->forceSet(0.0);
+
+    m_pCOAiCacheClear = std::make_unique<ControlPushButton>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_cache_clear")));
+    m_pCOAiCacheClear->setButtonMode(mixxx::control::ButtonMode::Trigger);
+    connect(m_pCOAiCacheClear.get(),
+            &ControlObject::valueChanged,
+            this,
+            &PlayerManager::slotAiCacheClear,
+            Qt::DirectConnection);
+
+    m_pCOAiBatchQueued = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_batch_queued")));
+    m_pCOAiBatchQueued->setReadOnly();
+    m_pCOAiBatchQueued->forceSet(0.0);
+
+    m_pCOAiBatchActive = std::make_unique<ControlObject>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_batch_active")));
+    m_pCOAiBatchActive->setReadOnly();
+    m_pCOAiBatchActive->forceSet(0.0);
+
+    m_pCOAiBatchCancel = std::make_unique<ControlPushButton>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("ai_batch_cancel")));
+    m_pCOAiBatchCancel->setButtonMode(mixxx::control::ButtonMode::Trigger);
+    connect(m_pCOAiBatchCancel.get(),
+            &ControlObject::valueChanged,
+            this,
+            &PlayerManager::slotAiBatchCancel,
+            Qt::DirectConnection);
+
+    m_pCOOpenGroovePreferences = std::make_unique<ControlPushButton>(
+            ConfigKey(kGrooveCfgGroup, QStringLiteral("open_groove_preferences")));
+    m_pCOOpenGroovePreferences->setButtonMode(mixxx::control::ButtonMode::Trigger);
+    connect(m_pCOOpenGroovePreferences.get(),
+            &ControlObject::valueChanged,
+            this,
+            &PlayerManager::slotOpenGroovePreferences,
+            Qt::QueuedConnection);
+
+    updateAiStemModeDisplay();
+    updateAiStemStorageDisplay();
+    m_reportedDiskIndexRevision =
+            m_pPermanentStemStore ? m_pPermanentStemStore->indexRevision() : 0;
+    updateAiCacheMetrics();
+
+    m_pDiskStemRefreshTimer = new QTimer(this);
+    m_pDiskStemRefreshTimer->setSingleShot(true);
+    m_pDiskStemRefreshTimer->setInterval(400);
+    connect(m_pDiskStemRefreshTimer,
+            &QTimer::timeout,
+            this,
+            []() {
+                if (StemCacheChangedBroadcaster::isCreated()) {
+                    emit StemCacheChangedBroadcaster::instance()->diskStemCacheChanged();
+                }
+            });
+
+    m_pGroovePollTimer = new QTimer(this);
+    m_pGroovePollTimer->setInterval(20);
+    connect(m_pGroovePollTimer,
+            &QTimer::timeout,
+            this,
+            &PlayerManager::slotPollDrumSwaps);
+    m_pGroovePollTimer->start();
+#endif
+
     m_cloneTimer.start();
 }
 
@@ -144,6 +471,24 @@ PlayerManager::~PlayerManager() {
     const auto locker = QMutexLocker(&m_mutex);
 
     m_pSamplerBank->saveSamplerBankToPath(getDefaultSamplerPath(m_pConfig));
+#ifdef __STEM__
+    if (m_pGroovePollTimer) {
+        m_pGroovePollTimer->stop();
+    }
+    for (Deck* pDeck : std::as_const(m_decks)) {
+        if (pDeck && pDeck->getEngineDeck()) {
+            pDeck->getEngineDeck()->setGrooveBank(nullptr);
+            pDeck->getEngineDeck()->setRamStemManager(nullptr);
+            pDeck->getEngineDeck()->setPermanentStemStore(nullptr);
+        }
+    }
+    if (m_pRamStemManager) {
+        m_pRamStemManager->setPermanentStemStore(nullptr);
+    }
+    if (mixxx::groove::ai::PermanentStemStore::activeInstance() == m_pPermanentStemStore.get()) {
+        mixxx::groove::ai::PermanentStemStore::setActiveInstance(nullptr);
+    }
+#endif
     // No need to delete anything because they are all parented to us and will
     // be destroyed when we are destroyed.
     m_players.clear();
@@ -168,6 +513,20 @@ void PlayerManager::bindToLibrary(Library* pLibrary) {
             &PlayerManager::loadLocationToPlayer,
             pLibrary,
             &Library::slotLoadLocationToPlayer);
+#ifdef __STEM__
+    connect(pLibrary,
+            &Library::preGenerateAiStems,
+            this,
+            &PlayerManager::slotPreGenerateAiStems);
+    connect(pLibrary,
+            &Library::removeAiStemsFromCache,
+            this,
+            &PlayerManager::slotRemoveAiStemsFromCache);
+    connect(pLibrary,
+            &Library::cancelAiStemBatch,
+            this,
+            &PlayerManager::slotCancelAiStemBatch);
+#endif
 
     DEBUG_ASSERT(!m_pTrackAnalysisScheduler);
     m_pTrackAnalysisScheduler = pLibrary->createTrackAnalysisScheduler(
@@ -387,6 +746,9 @@ void PlayerManager::addDeckInner() {
     m_pEffectsManager->addDeck(handleGroup);
 
 #ifdef __STEM__
+    pEngineDeck->setGrooveBank(m_pGrooveBank.get());
+    pEngineDeck->setRamStemManager(m_pRamStemManager.get());
+    pEngineDeck->setPermanentStemStore(m_pPermanentStemStore.get());
     // Setup stem QuickEffect chain for this deck
     for (int i = 0; i < 4; i++) {
         ChannelHandleAndGroup stemHandleGroup =
@@ -819,6 +1181,740 @@ void PlayerManager::onTrackAnalysisProgress(TrackId trackId, AnalyzerProgress an
 void PlayerManager::onTrackAnalysisFinished() {
     emit trackAnalyzerIdle();
 }
+
+#ifdef __STEM__
+bool PlayerManager::copyAiStemChunkStatesForTrack(
+        const TrackPointer& pTrack,
+        std::vector<uint8_t>* pOutStates,
+        SINT* pOutTotalFrames,
+        SINT* pOutChunkFrames) const {
+    if (!m_pRamStemManager || !pTrack) {
+        if (pOutStates != nullptr) {
+            pOutStates->clear();
+        }
+        return false;
+    }
+    return m_pRamStemManager->copyChunkStatesSnapshot(
+            mixxx::groove::ai::RamStemManager::makeTrackKey(pTrack),
+            pOutStates,
+            pOutTotalFrames,
+            pOutChunkFrames);
+}
+
+void PlayerManager::setRamStemManagerForTest(
+        std::unique_ptr<mixxx::groove::ai::RamStemManager> pRamStemManager) {
+    QList<Deck*> decksSnapshot;
+    {
+        const auto locker = QMutexLocker(&m_mutex);
+        decksSnapshot = m_decks;
+    }
+    for (Deck* pDeck : std::as_const(decksSnapshot)) {
+        if (pDeck && pDeck->getEngineDeck()) {
+            pDeck->getEngineDeck()->setRamStemManager(nullptr);
+        }
+    }
+    if (m_pRamStemManager) {
+        m_pRamStemManager->setPermanentStemStore(nullptr);
+    }
+    m_pRamStemManager = std::move(pRamStemManager);
+    const bool fourStemAvail =
+            m_pRamStemManager && m_pRamStemManager->isFourStemAvailable();
+    const auto storeCodec = m_pPermanentStemStore
+            ? m_pPermanentStemStore->codec()
+            : mixxx::groove::ai::StemAudioCodec::Aac;
+    const bool storageAvail =
+            fourStemAvail &&
+            m_pPermanentStemStore != nullptr &&
+            mixxx::groove::ai::StemMp4Writer::isEncoderAvailable(storeCodec);
+
+    if (m_pRamStemManager) {
+        m_pRamStemManager->setPermanentStemStore(m_pPermanentStemStore.get());
+        const bool wants4s = m_pCOAiStemMode && m_pCOAiStemMode->get() >= 0.5;
+        const bool wantsDisk = m_pCOAiStemStorage && m_pCOAiStemStorage->get() >= 0.5;
+        m_pRamStemManager->setPreferredMode(
+                (wants4s || (wantsDisk && storageAvail))
+                        ? mixxx::groove::ai::AiStemMode::FourStem
+                        : mixxx::groove::ai::AiStemMode::TwoStem);
+        m_pRamStemManager->setAutoSavePermanent(wantsDisk && storageAvail);
+    }
+    for (Deck* pDeck : std::as_const(decksSnapshot)) {
+        if (pDeck && pDeck->getEngineDeck()) {
+            pDeck->getEngineDeck()->setRamStemManager(m_pRamStemManager.get());
+        }
+    }
+    if (m_pCOAiFourStemAvailable) {
+        m_pCOAiFourStemAvailable->forceSet(fourStemAvail ? 1.0 : 0.0);
+    }
+    if (m_pCOAiStemStorageAvailable) {
+        m_pCOAiStemStorageAvailable->forceSet(storageAvail ? 1.0 : 0.0);
+    }
+    updateAiStemModeDisplay();
+    updateAiStemStorageDisplay();
+    updateAiCacheMetrics();
+}
+
+void PlayerManager::setPermanentStemStoreForTest(
+        std::unique_ptr<mixxx::groove::ai::PermanentStemStore> pPermanentStemStore) {
+    QList<Deck*> decksSnapshot;
+    {
+        const auto locker = QMutexLocker(&m_mutex);
+        decksSnapshot = m_decks;
+    }
+    for (Deck* pDeck : std::as_const(decksSnapshot)) {
+        if (pDeck && pDeck->getEngineDeck()) {
+            pDeck->getEngineDeck()->setPermanentStemStore(nullptr);
+        }
+    }
+    if (m_pRamStemManager) {
+        m_pRamStemManager->setPermanentStemStore(nullptr);
+    }
+    m_pPermanentStemStore = std::move(pPermanentStemStore);
+    mixxx::groove::ai::PermanentStemStore::setActiveInstance(m_pPermanentStemStore.get());
+    if (m_pPermanentStemStore) {
+        m_pPermanentStemStore->cleanupStaleTempFiles();
+        m_pPermanentStemStore->refreshDiskMetrics();
+    }
+    const bool fourStemAvail =
+            m_pRamStemManager && m_pRamStemManager->isFourStemAvailable();
+    const auto storeCodec = m_pPermanentStemStore
+            ? m_pPermanentStemStore->codec()
+            : mixxx::groove::ai::StemAudioCodec::Aac;
+    const bool storageAvail =
+            fourStemAvail &&
+            m_pPermanentStemStore != nullptr &&
+            mixxx::groove::ai::StemMp4Writer::isEncoderAvailable(storeCodec);
+
+    if (m_pRamStemManager) {
+        m_pRamStemManager->setPermanentStemStore(m_pPermanentStemStore.get());
+        const bool wantsDisk = m_pCOAiStemStorage && m_pCOAiStemStorage->get() >= 0.5;
+        m_pRamStemManager->setAutoSavePermanent(wantsDisk && storageAvail);
+    }
+    for (Deck* pDeck : std::as_const(decksSnapshot)) {
+        if (pDeck && pDeck->getEngineDeck()) {
+            pDeck->getEngineDeck()->setPermanentStemStore(m_pPermanentStemStore.get());
+        }
+    }
+    if (m_pCOAiStemStorageAvailable) {
+        m_pCOAiStemStorageAvailable->forceSet(storageAvail ? 1.0 : 0.0);
+    }
+    updateAiStemStorageDisplay();
+    updateAiCacheMetrics();
+}
+
+void PlayerManager::slotAiStemModeChanged(double v) {
+    const int clamped = (v >= 0.5) ? 1 : 0;
+    if (m_pConfig) {
+        m_pConfig->setValue(
+                ConfigKey(QStringLiteral("[DrumSwap]"), QStringLiteral("ai_stem_mode")),
+                clamped);
+    }
+    if (m_pRamStemManager) {
+        m_pRamStemManager->setPreferredMode(
+                clamped == 1
+                        ? mixxx::groove::ai::AiStemMode::FourStem
+                        : mixxx::groove::ai::AiStemMode::TwoStem);
+    }
+    updateAiStemModeDisplay();
+
+    // Propagate live 2S <-> 4S mode change to all loaded decks without holding
+    // PlayerManager::m_mutex while decks acquire EngineBuffer::m_pause.
+    QList<Deck*> decksSnapshot;
+    {
+        const auto locker = QMutexLocker(&m_mutex);
+        decksSnapshot = m_decks;
+    }
+    for (Deck* pDeck : std::as_const(decksSnapshot)) {
+        if (pDeck && pDeck->getEngineDeck()) {
+            pDeck->getEngineDeck()->refreshAiStemMode();
+        }
+    }
+    updateAiCacheMetrics();
+}
+
+void PlayerManager::slotAiStemStorageChanged(double v) {
+    const int clamped = (v >= 0.5) ? 1 : 0;
+    if (m_pConfig) {
+        m_pConfig->setValue(
+                ConfigKey(QStringLiteral("[DrumSwap]"), QStringLiteral("ai_stem_storage")),
+                clamped);
+    }
+    const bool storageAvail =
+            m_pCOAiStemStorageAvailable && m_pCOAiStemStorageAvailable->get() >= 0.5;
+    if (m_pRamStemManager) {
+        m_pRamStemManager->setAutoSavePermanent(clamped == 1 && storageAvail);
+    }
+    // Standard NI `.stem.mp4` requires all 4 stems: automatically promote 2S -> 4S
+    // when permanent `.STEM` mode is engaged and 4-stem separation is available.
+    if (clamped == 1 && storageAvail) {
+        if (m_pCOAiStemMode && m_pCOAiStemMode->get() < 0.5) {
+            m_pCOAiStemMode->set(1.0);
+            slotAiStemModeChanged(1.0);
+        }
+        if (m_pRamStemManager) {
+            m_pRamStemManager->triggerExportForCompletedFourStemEntries();
+        }
+    }
+    updateAiStemStorageDisplay();
+    updateAiCacheMetrics();
+}
+
+void PlayerManager::slotAiCacheClear(double v) {
+    if (v <= 0.0 || !m_pRamStemManager) {
+        return;
+    }
+    m_pRamStemManager->clearUnpinnedCache();
+    updateAiCacheMetrics();
+}
+
+void PlayerManager::slotAiBatchCancel(double v) {
+    if (v <= 0.0) {
+        return;
+    }
+    cancelAiStemBatch();
+}
+
+QString PlayerManager::defaultAiModelsDir() const {
+    return m_pConfig ? (m_pConfig->getSettingsPath() + QStringLiteral("/models")) : QString();
+}
+
+QString PlayerManager::defaultAiStemCacheDir() const {
+    return m_pConfig ? (m_pConfig->getSettingsPath() + QStringLiteral("/stems_cache")) : QString();
+}
+
+QString PlayerManager::defaultGrooveLoopsDir() const {
+    return m_pConfig ? (m_pConfig->getSettingsPath() + QStringLiteral("/groove_loops")) : QString();
+}
+
+QString PlayerManager::effectiveGrooveLoopsDir() const {
+    if (!m_pConfig) {
+        return {};
+    }
+    const QString overrideDir = m_pConfig->getValue<QString>(
+            ConfigKey(QStringLiteral("[DrumSwap]"), QStringLiteral("groove_loops_dir")),
+            QString()).trimmed();
+    return overrideDir.isEmpty() ? defaultGrooveLoopsDir() : overrideDir;
+}
+
+void PlayerManager::applyGrooveAiPreferences() {
+    if (!m_pConfig) {
+        return;
+    }
+    const QString kGroup = QStringLiteral("[DrumSwap]");
+
+    const int aiCacheMb = std::clamp(
+            m_pConfig->getValue(ConfigKey(kGroup, QStringLiteral("ai_stem_cache_mb")), 1024),
+            256,
+            4096);
+    const auto aiBackendPref = mixxx::groove::ai::parseBackendPreference(
+            m_pConfig->getValue<QString>(
+                    ConfigKey(kGroup, QStringLiteral("ai_stem_backend")),
+                    QStringLiteral("auto")));
+    const int aiCpuThreads = std::clamp(
+            m_pConfig->getValue(ConfigKey(kGroup, QStringLiteral("ai_stem_cpu_threads")), 0),
+            0,
+            64);
+    const bool aiFinishUnloaded = m_pConfig->getValue(
+            ConfigKey(kGroup, QStringLiteral("ai_stem_finish_unloaded")), false);
+
+    const QString aiStemDirOverride = m_pConfig->getValue<QString>(
+            ConfigKey(kGroup, QStringLiteral("ai_stem_dir")), QString()).trimmed();
+    const QString aiStemDir =
+            aiStemDirOverride.isEmpty() ? defaultAiStemCacheDir() : aiStemDirOverride;
+    const bool aiStemSidecar = m_pConfig->getValue(
+            ConfigKey(kGroup, QStringLiteral("ai_stem_sidecar")), false);
+    const auto aiStemCodec = mixxx::groove::ai::parseStemAudioCodec(
+            m_pConfig->getValue<QString>(
+                    ConfigKey(kGroup, QStringLiteral("ai_stem_codec")),
+                    QStringLiteral("aac")));
+    const int aiStemBitrateKbps = std::clamp(
+            m_pConfig->getValue(
+                    ConfigKey(kGroup, QStringLiteral("ai_stem_bitrate_kbps")),
+                    mixxx::groove::ai::StemMp4Writer::kDefaultBitrateKbps),
+            mixxx::groove::ai::StemMp4Writer::kMinBitrateKbps,
+            mixxx::groove::ai::StemMp4Writer::kMaxBitrateKbps);
+    const int aiStemDiskQuotaMb = std::max(
+            0,
+            m_pConfig->getValue(
+                    ConfigKey(kGroup, QStringLiteral("ai_stem_disk_quota_mb")), 0));
+
+    const bool persistCaptured = m_pConfig->getValue(
+            ConfigKey(kGroup, QStringLiteral("persist_captured_loops")), false);
+    const QString grooveLoopsDir = effectiveGrooveLoopsDir();
+    const QString capturedDir = grooveLoopsDir + QStringLiteral("/captured");
+
+    if (m_pPermanentStemStore) {
+        const QString oldDir = m_pPermanentStemStore->cacheDir();
+        const bool oldSidecar = m_pPermanentStemStore->sidecarMode();
+        m_pPermanentStemStore->reconfigure(
+                aiStemDir,
+                aiStemSidecar,
+                aiStemCodec,
+                aiStemBitrateKbps,
+                static_cast<uint64_t>(aiStemDiskQuotaMb) * 1024ULL * 1024ULL);
+        if (m_pRamStemManager && (oldDir != aiStemDir || oldSidecar != aiStemSidecar)) {
+            m_pRamStemManager->invalidateAllDiskStates();
+        }
+    }
+
+    const int aiIdleReleaseSec = std::clamp(
+            m_pConfig->getValue(
+                    ConfigKey(kGroup, QStringLiteral("ai_stem_idle_release_sec")),
+                    mixxx::groove::ai::RamStemManager::kDefaultIdleSessionReleaseSec),
+            0,
+            3600);
+
+    if (m_pRamStemManager) {
+        m_pRamStemManager->setMaxCacheBytes(
+                static_cast<std::size_t>(aiCacheMb) * 1024ULL * 1024ULL);
+        m_pRamStemManager->setFinishUnloaded(aiFinishUnloaded);
+        m_pRamStemManager->setIdleSessionReleaseSeconds(aiIdleReleaseSec);
+        if (m_pRamStemManager->backendPreference() != aiBackendPref ||
+                m_pRamStemManager->cpuThreads() != aiCpuThreads) {
+            m_pRamStemManager->reconfigureBackend(aiBackendPref, aiCpuThreads, false);
+        }
+    }
+
+    if (m_pCOAiCacheLimitMb) {
+        m_pCOAiCacheLimitMb->forceSet(static_cast<double>(aiCacheMb));
+    }
+
+    if (m_pGrooveBank) {
+        const bool dirChanged = (m_pGrooveBank->capturedDir() != capturedDir);
+        m_pGrooveBank->configureCapturedPersistence(persistCaptured, capturedDir);
+        if (dirChanged) {
+            reloadGrooveBank();
+        }
+    }
+
+    const bool storageAvailable =
+            mixxx::groove::ai::StemMp4Writer::isEncoderAvailable(aiStemCodec) &&
+            m_pRamStemManager && m_pRamStemManager->isFourStemAvailable();
+    if (m_pCOAiStemStorageAvailable) {
+        m_pCOAiStemStorageAvailable->forceSet(storageAvailable ? 1.0 : 0.0);
+    }
+    updateAiStemModeDisplay();
+    updateAiStemStorageDisplay();
+    updateAiCacheMetrics();
+}
+
+void PlayerManager::resetDirectMlFallback() {
+    const QString kGroup = QStringLiteral("[DrumSwap]");
+    if (m_pConfig) {
+        m_pConfig->setValue(
+                ConfigKey(kGroup, QStringLiteral("ai_stem_dml_failed_fingerprint")),
+                QString());
+    }
+    if (m_pRamStemManager) {
+        m_pRamStemManager->reconfigureBackend(
+                m_pRamStemManager->backendPreference(),
+                m_pRamStemManager->cpuThreads(),
+                true);
+    }
+}
+
+void PlayerManager::rescanAiModels() {
+    if (!m_pConfig || !m_pRamStemManager) {
+        return;
+    }
+    const QString kGroup = QStringLiteral("[DrumSwap]");
+    const QStringList aiModelDirs = {
+            defaultAiModelsDir(),
+            m_pConfig->getResourcePath() + QStringLiteral("/models"),
+    };
+    const QString aiModelOverride = m_pConfig->getValue<QString>(
+            ConfigKey(kGroup, QStringLiteral("ai_stem_model")), QString());
+    const QString aiFourStemModelOverride = m_pConfig->getValue<QString>(
+            ConfigKey(kGroup, QStringLiteral("ai_4stem_model")), QString());
+
+    m_pRamStemManager->rescanModels(aiModelDirs, aiModelOverride, aiFourStemModelOverride);
+
+    const bool fourStemAvail = m_pRamStemManager->isFourStemAvailable();
+    const auto storeCodec = m_pPermanentStemStore
+            ? m_pPermanentStemStore->codec()
+            : mixxx::groove::ai::StemAudioCodec::Aac;
+    const bool storageAvail = fourStemAvail &&
+            m_pPermanentStemStore != nullptr &&
+            mixxx::groove::ai::StemMp4Writer::isEncoderAvailable(storeCodec);
+
+    if (m_pCOAiFourStemAvailable) {
+        m_pCOAiFourStemAvailable->forceSet(fourStemAvail ? 1.0 : 0.0);
+    }
+    if (m_pCOAiStemStorageAvailable) {
+        m_pCOAiStemStorageAvailable->forceSet(storageAvail ? 1.0 : 0.0);
+    }
+    updateAiStemModeDisplay();
+    updateAiStemStorageDisplay();
+
+    QList<Deck*> decksSnapshot;
+    {
+        const auto locker = QMutexLocker(&m_mutex);
+        decksSnapshot = m_decks;
+    }
+    for (Deck* pDeck : std::as_const(decksSnapshot)) {
+        if (pDeck && pDeck->getEngineDeck()) {
+            pDeck->getEngineDeck()->refreshAiStemMode();
+        }
+    }
+    updateAiCacheMetrics();
+}
+
+std::size_t PlayerManager::clearAiRamCache() {
+    if (!m_pRamStemManager) {
+        return 0;
+    }
+    const std::size_t cleared = m_pRamStemManager->clearUnpinnedCache();
+    updateAiCacheMetrics();
+    return cleared;
+}
+
+mixxx::groove::ai::DiskCleanupStats PlayerManager::clearAiDiskCache() {
+    mixxx::groove::ai::DiskCleanupStats stats;
+    if (m_pPermanentStemStore) {
+        stats = m_pPermanentStemStore->clearCacheDir();
+    }
+    if (m_pRamStemManager) {
+        m_pRamStemManager->invalidateAllDiskStates();
+    }
+    updateAiCacheMetrics();
+    return stats;
+}
+
+mixxx::groove::ai::DiskCleanupStats PlayerManager::cleanupStaleAiDiskCache() {
+    mixxx::groove::ai::DiskCleanupStats stats;
+    if (m_pPermanentStemStore) {
+        stats = m_pPermanentStemStore->cleanupInvalidAndStaleFiles();
+    }
+    updateAiCacheMetrics();
+    return stats;
+}
+
+void PlayerManager::reloadGrooveBank() {
+    if (!m_pGrooveBank || !m_pConfig) {
+        return;
+    }
+    const QString grooveDir = effectiveGrooveLoopsDir();
+    const bool persistCaptured = m_pConfig->getValue(
+            ConfigKey(QStringLiteral("[DrumSwap]"),
+                    QStringLiteral("persist_captured_loops")),
+            false);
+    m_pGrooveBank->configureCapturedPersistence(
+            persistCaptured, grooveDir + QStringLiteral("/captured"));
+    const QStringList searchDirs = {
+            grooveDir,
+            defaultGrooveLoopsDir(),
+            m_pConfig->getResourcePath() + QStringLiteral("/groove_loops"),
+    };
+    std::array<QString, mixxx::groove::kNumGrooveSlots> explicitSlotFiles;
+    for (int i = 0; i < mixxx::groove::kNumGrooveSlots; ++i) {
+        explicitSlotFiles[static_cast<std::size_t>(i)] = m_pConfig->getValue<QString>(
+                ConfigKey(QStringLiteral("[DrumSwap]"),
+                        QStringLiteral("slot_%1_file").arg(i)),
+                QString()).trimmed();
+    }
+    const QString slotsMetaPath = grooveDir + QStringLiteral("/slots_meta.json");
+    const double sr = ControlObject::get(
+            ConfigKey(QStringLiteral("[App]"), QStringLiteral("samplerate")));
+    m_pGrooveBank->loadPresetsFromDirectoriesAsync(
+            searchDirs,
+            sr > 0.0 ? sr : 44100.0,
+            true,
+            explicitSlotFiles,
+            slotsMetaPath);
+}
+
+void PlayerManager::clearGrooveSlot(int slotIndex) {
+    if (slotIndex < 0 || slotIndex >= mixxx::groove::kNumGrooveSlots) {
+        return;
+    }
+    if (m_pConfig) {
+        m_pConfig->setValue(
+                ConfigKey(QStringLiteral("[DrumSwap]"),
+                        QStringLiteral("slot_%1_file").arg(slotIndex)),
+                QString());
+    }
+    mixxx::groove::GrooveBank::writeSlotMetaJson(
+            effectiveGrooveLoopsDir() + QStringLiteral("/slots_meta.json"),
+            slotIndex,
+            nullptr);
+    if (m_pGrooveBank) {
+        m_pGrooveBank->clearSlot(slotIndex);
+    }
+}
+
+bool PlayerManager::loadGrooveSlotFromFile(int slotIndex, const QString& filePath) {
+    if (!m_pGrooveBank || slotIndex < 0 || slotIndex >= mixxx::groove::kNumGrooveSlots ||
+            filePath.trimmed().isEmpty()) {
+        return false;
+    }
+    const double sr = ControlObject::get(
+            ConfigKey(QStringLiteral("[App]"), QStringLiteral("samplerate")));
+    const QString absPath = QFileInfo(filePath.trimmed()).absoluteFilePath();
+    if (!m_pGrooveBank->loadSlotFromFile(slotIndex, absPath, sr > 0.0 ? sr : 44100.0)) {
+        return false;
+    }
+    // Remove any older persisted captured loop in this slot so restarting or
+    // clicking Reload never silently overwrites the newly loaded custom file.
+    const QString capDir = m_pGrooveBank->capturedDir().isEmpty()
+            ? (effectiveGrooveLoopsDir() + QStringLiteral("/captured"))
+            : m_pGrooveBank->capturedDir();
+    mixxx::groove::GrooveBank::removePersistedSlotFiles(slotIndex, capDir);
+    if (m_pConfig) {
+        m_pConfig->setValue(
+                ConfigKey(QStringLiteral("[DrumSwap]"),
+                        QStringLiteral("slot_%1_file").arg(slotIndex)),
+                absPath);
+    }
+    mixxx::groove::GrooveBank::writeSlotMetaJson(
+            effectiveGrooveLoopsDir() + QStringLiteral("/slots_meta.json"),
+            slotIndex,
+            nullptr);
+    return true;
+}
+
+void PlayerManager::loadGrooveSlotFromFileAsync(
+        int slotIndex,
+        const QString& filePath,
+        std::function<void(bool ok, bool wasTruncated)> onFinished) {
+    if (!m_pGrooveBank || slotIndex < 0 || slotIndex >= mixxx::groove::kNumGrooveSlots ||
+            filePath.trimmed().isEmpty()) {
+        if (onFinished) {
+            onFinished(false, false);
+        }
+        return;
+    }
+    const double sr = ControlObject::get(
+            ConfigKey(QStringLiteral("[App]"), QStringLiteral("samplerate")));
+    const QString absPath = QFileInfo(filePath.trimmed()).absoluteFilePath();
+    const QString capDir = m_pGrooveBank->capturedDir().isEmpty()
+            ? (effectiveGrooveLoopsDir() + QStringLiteral("/captured"))
+            : m_pGrooveBank->capturedDir();
+    const QString metaJsonPath = effectiveGrooveLoopsDir() + QStringLiteral("/slots_meta.json");
+    QPointer<PlayerManager> weakSelf(this);
+
+    m_pGrooveBank->loadSlotFromFileAsync(
+            slotIndex,
+            absPath,
+            sr > 0.0 ? sr : 44100.0,
+            [weakSelf, slotIndex, absPath, capDir, metaJsonPath, cb = std::move(onFinished)](
+                    bool ok, bool wasTruncated) mutable {
+                if (ok) {
+                    mixxx::groove::GrooveBank::removePersistedSlotFiles(slotIndex, capDir);
+                    mixxx::groove::GrooveBank::writeSlotMetaJson(metaJsonPath, slotIndex, nullptr);
+                }
+                if (!weakSelf) {
+                    return;
+                }
+                QMetaObject::invokeMethod(
+                        weakSelf.data(),
+                        [weakSelf, slotIndex, absPath, ok, wasTruncated, cb = std::move(cb)]() {
+                            if (ok && weakSelf && weakSelf->m_pConfig) {
+                                weakSelf->m_pConfig->setValue(
+                                        ConfigKey(QStringLiteral("[DrumSwap]"),
+                                                QStringLiteral("slot_%1_file").arg(slotIndex)),
+                                        absPath);
+                            }
+                            if (cb) {
+                                cb(ok, wasTruncated);
+                            }
+                        },
+                        Qt::QueuedConnection);
+            });
+}
+
+bool PlayerManager::updateGrooveSlotMetadata(
+        int slotIndex, const QString& name, double bpm, double numBeats) {
+    if (!m_pGrooveBank) {
+        return false;
+    }
+    return m_pGrooveBank->updateSlotMetadata(
+            slotIndex,
+            name,
+            bpm,
+            numBeats,
+            effectiveGrooveLoopsDir() + QStringLiteral("/slots_meta.json"));
+}
+
+void PlayerManager::slotOpenGroovePreferences(double v) {
+    if (v > 0.5) {
+        emit openGroovePreferencesRequested();
+    }
+}
+
+int PlayerManager::preGenerateAiStems(const TrackPointerList& tracks) {
+    if (!m_pRamStemManager || tracks.isEmpty()) {
+        return 0;
+    }
+    std::vector<mixxx::groove::ai::BatchPreAnalyzeItem> items;
+    items.reserve(static_cast<std::size_t>(tracks.size()));
+    for (const TrackPointer& pTrack : tracks) {
+        if (!pTrack || !pTrack->getStemInfo().isEmpty()) {
+            continue;
+        }
+        const QString loc = pTrack->getLocation();
+        if (loc.isEmpty()) {
+            continue;
+        }
+        mixxx::groove::ai::BatchPreAnalyzeItem item;
+        item.trackKey = mixxx::groove::ai::RamStemManager::makeTrackKey(pTrack);
+        item.fileLocation = loc;
+        item.pTrack = pTrack;
+        // Leave sampleRate/totalFrames = 0 so worker probes exact AudioSource geometry.
+        items.push_back(std::move(item));
+    }
+    const int enqueued = m_pRamStemManager->enqueueBatchPreAnalysis(items);
+    updateAiCacheMetrics();
+    return enqueued;
+}
+
+int PlayerManager::removeAiStemsFromCache(const TrackPointerList& tracks) {
+    if (!m_pPermanentStemStore || tracks.isEmpty()) {
+        return 0;
+    }
+    int removed = 0;
+    for (const TrackPointer& pTrack : tracks) {
+        if (!pTrack) {
+            continue;
+        }
+        const QString trackKey = mixxx::groove::ai::RamStemManager::makeTrackKey(pTrack);
+        if (m_pPermanentStemStore->removeStemForTrack(trackKey, pTrack->getLocation())) {
+            ++removed;
+            if (m_pRamStemManager) {
+                m_pRamStemManager->invalidateDiskStateForTrack(trackKey);
+            }
+        }
+    }
+    if (removed > 0) {
+        updateAiCacheMetrics();
+    }
+    return removed;
+}
+
+void PlayerManager::cancelAiStemBatch() {
+    if (m_pRamStemManager) {
+        m_pRamStemManager->cancelBatchPreAnalysis();
+    }
+    updateAiCacheMetrics();
+}
+
+bool PlayerManager::hasCachedAiStemForLocationFast(const QString& location) const {
+    return m_pPermanentStemStore &&
+            m_pPermanentStemStore->hasCachedStemForLocationFast(location);
+}
+
+uint64_t PlayerManager::diskStemIndexRevision() const {
+    return m_pPermanentStemStore ? m_pPermanentStemStore->indexRevision() : 0;
+}
+
+void PlayerManager::slotPreGenerateAiStems(const TrackPointerList& tracks) {
+    preGenerateAiStems(tracks);
+}
+
+void PlayerManager::slotRemoveAiStemsFromCache(const TrackPointerList& tracks) {
+    removeAiStemsFromCache(tracks);
+}
+
+void PlayerManager::slotCancelAiStemBatch() {
+    cancelAiStemBatch();
+}
+
+void PlayerManager::updateAiStemModeDisplay() {
+    if (!m_pCOAiStemMode || !m_pCOAiStemModeDisplay) {
+        return;
+    }
+    const bool wantsFourStem = m_pCOAiStemMode->get() >= 0.5;
+    const bool fourStemAvail =
+            m_pCOAiFourStemAvailable && m_pCOAiFourStemAvailable->get() >= 0.5;
+    // 0 = 2S active, 1 = 4S active, 2 = 4S requested (safe fallback to 2S)
+    double display = 0.0;
+    if (wantsFourStem) {
+        display = fourStemAvail ? 1.0 : 2.0;
+    }
+    m_pCOAiStemModeDisplay->forceSet(display);
+}
+
+void PlayerManager::updateAiStemStorageDisplay() {
+    if (!m_pCOAiStemStorage || !m_pCOAiStemStorageDisplay) {
+        return;
+    }
+    const bool wantsPermanent = m_pCOAiStemStorage->get() >= 0.5;
+    const bool storageAvail =
+            m_pCOAiStemStorageAvailable && m_pCOAiStemStorageAvailable->get() >= 0.5;
+    // 0 = RAM active, 1 = .STEM active (Step 7+), 2 = .STEM selected (using RAM until Step 7)
+    double display = 0.0;
+    if (wantsPermanent) {
+        display = storageAvail ? 1.0 : 2.0;
+    }
+    m_pCOAiStemStorageDisplay->forceSet(display);
+}
+
+void PlayerManager::updateAiCacheMetrics() {
+    if (m_pRamStemManager && m_pCOAiCacheTracks && m_pCOAiCacheMb) {
+        const int tracks = static_cast<int>(m_pRamStemManager->cachedTrackCount());
+        const int mb = static_cast<int>(
+                (m_pRamStemManager->totalCachedBytes() + (512ULL * 1024ULL)) /
+                (1024ULL * 1024ULL));
+        if (tracks != m_reportedAiCacheTracks) {
+            m_reportedAiCacheTracks = tracks;
+            m_pCOAiCacheTracks->forceSet(static_cast<double>(tracks));
+        }
+        if (mb != m_reportedAiCacheMb) {
+            m_reportedAiCacheMb = mb;
+            m_pCOAiCacheMb->forceSet(static_cast<double>(mb));
+        }
+    }
+    if (m_pPermanentStemStore && m_pCOAiDiskCacheTracks && m_pCOAiDiskCacheMb) {
+        const int diskTracks = m_pPermanentStemStore->cachedTrackCount();
+        const int diskMb = static_cast<int>(
+                (m_pPermanentStemStore->totalDiskBytes() + (512ULL * 1024ULL)) /
+                (1024ULL * 1024ULL));
+        if (diskTracks != m_reportedAiDiskCacheTracks) {
+            m_reportedAiDiskCacheTracks = diskTracks;
+            m_pCOAiDiskCacheTracks->forceSet(static_cast<double>(diskTracks));
+        }
+        if (diskMb != m_reportedAiDiskCacheMb) {
+            m_reportedAiDiskCacheMb = diskMb;
+            m_pCOAiDiskCacheMb->forceSet(static_cast<double>(diskMb));
+        }
+        const uint64_t rev = m_pPermanentStemStore->indexRevision();
+        if (rev != m_reportedDiskIndexRevision) {
+            m_reportedDiskIndexRevision = rev;
+            if (m_pDiskStemRefreshTimer) {
+                m_pDiskStemRefreshTimer->start();
+            }
+        }
+    }
+    if (m_pRamStemManager && m_pCOAiBatchQueued && m_pCOAiBatchActive) {
+        const int queuedRemaining = m_pRamStemManager->batchQueuedFast();
+        const int batchActive = m_pRamStemManager->isBatchActiveFast() ? 1 : 0;
+        if (queuedRemaining != m_reportedAiBatchQueued) {
+            m_reportedAiBatchQueued = queuedRemaining;
+            m_pCOAiBatchQueued->forceSet(static_cast<double>(queuedRemaining));
+        }
+        if (batchActive != m_reportedAiBatchActive) {
+            m_reportedAiBatchActive = batchActive;
+            m_pCOAiBatchActive->forceSet(static_cast<double>(batchActive));
+        }
+    }
+}
+
+void PlayerManager::slotPollDrumSwaps() {
+    const auto locker = QMutexLocker(&m_mutex);
+    int totalPublished = 0;
+    for (Deck* pDeck : std::as_const(m_decks)) {
+        if (pDeck && pDeck->getEngineDeck()) {
+            totalPublished += pDeck->getEngineDeck()->pollDrumSwap();
+        }
+    }
+    if (m_pGrooveBank && (totalPublished > 0 || ++m_grooveReclaimTick >= 50)) {
+        m_grooveReclaimTick = 0;
+        m_pGrooveBank->reclaimRetired();
+        if (m_pRamStemManager) {
+            m_pRamStemManager->reclaimRetired();
+        }
+    }
+    updateAiCacheMetrics();
+}
+#endif
 
 int PlayerManager::numberOfDecks() const {
     return static_cast<int>(m_pCONumDecks->get());

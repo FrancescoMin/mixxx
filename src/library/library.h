@@ -62,6 +62,7 @@ class Library: public QObject {
     }
 
     TrackCollectionManager* trackCollectionManager() const;
+    PlayerManager* playerManager() const;
 
     TrackAnalysisScheduler::Pointer createTrackAnalysisScheduler(
             int numWorkerThreads,
@@ -163,6 +164,11 @@ class Library: public QObject {
     void selectTrack(const TrackId&);
     void trackSelected(TrackPointer pTrack);
     void analyzeTracks(const QList<AnalyzerScheduledTrack>& tracks);
+#ifdef __STEM__
+    void preGenerateAiStems(const TrackPointerList& tracks);
+    void removeAiStemsFromCache(const TrackPointerList& tracks);
+    void cancelAiStemBatch();
+#endif
 #ifdef __ENGINEPRIME__
     void exportLibrary();
     void exportCrate(CrateId crateId);
@@ -190,6 +196,7 @@ class Library: public QObject {
     const mixxx::DbConnectionPoolPtr m_pDbConnectionPool;
 
     const QPointer<TrackCollectionManager> m_pTrackCollectionManager;
+    const QPointer<PlayerManager> m_pPlayerManager;
 
     parented_ptr<SidebarModel> m_pSidebarModel;
     parented_ptr<LibraryControl> m_pLibraryControl;

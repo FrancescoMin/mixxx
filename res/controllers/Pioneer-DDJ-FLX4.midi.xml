@@ -1572,6 +1572,652 @@
             </control>
             <!-- HOT CUE MODE END -->
 
+            <!-- PAD FX1 MODE (DRUM SWAP) START -->
+            <control>
+                <description>PAD 1 (DECK1) PAD FX1 MODE - press - Groove Drum Swap Slot 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x97</status>
+                <midino>0x10</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 1 +SHIFT (DECK1) PAD FX1 MODE - press - Groove Drum Swap Slot 5</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x10</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 1 (DECK2) PAD FX1 MODE - press - Groove Drum Swap Slot 1</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x99</status>
+                <midino>0x10</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 1 +SHIFT (DECK2) PAD FX1 MODE - press - Groove Drum Swap Slot 5</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x10</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 2 (DECK1) PAD FX1 MODE - press - Groove Drum Swap Slot 2</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x97</status>
+                <midino>0x11</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 2 +SHIFT (DECK1) PAD FX1 MODE - press - Groove Drum Swap Slot 6</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x11</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 2 (DECK2) PAD FX1 MODE - press - Groove Drum Swap Slot 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x99</status>
+                <midino>0x11</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 2 +SHIFT (DECK2) PAD FX1 MODE - press - Groove Drum Swap Slot 6</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x11</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 3 (DECK1) PAD FX1 MODE - press - Groove Drum Swap Slot 3</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x97</status>
+                <midino>0x12</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 3 +SHIFT (DECK1) PAD FX1 MODE - press - Groove Drum Swap Slot 7</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x12</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 3 (DECK2) PAD FX1 MODE - press - Groove Drum Swap Slot 3</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x99</status>
+                <midino>0x12</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 3 +SHIFT (DECK2) PAD FX1 MODE - press - Groove Drum Swap Slot 7</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x12</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 4 (DECK1) PAD FX1 MODE - press - Groove Drum Swap Slot 4</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x97</status>
+                <midino>0x13</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 4 +SHIFT (DECK1) PAD FX1 MODE - press - Groove Drum Swap Slot 8</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x13</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 4 (DECK2) PAD FX1 MODE - press - Groove Drum Swap Slot 4</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x99</status>
+                <midino>0x13</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 4 +SHIFT (DECK2) PAD FX1 MODE - press - Groove Drum Swap Slot 8</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x13</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 5 (DECK1) PAD FX1 MODE - press - Groove Drum Capture Trigger</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x97</status>
+                <midino>0x14</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 5 +SHIFT (DECK1) PAD FX1 MODE - press - Groove Drum Capture Cycle Bars</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x14</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 5 (DECK2) PAD FX1 MODE - press - Groove Drum Capture Trigger</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x99</status>
+                <midino>0x14</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 5 +SHIFT (DECK2) PAD FX1 MODE - press - Groove Drum Capture Cycle Bars</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x14</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 6 (DECK1) PAD FX1 MODE - hold - Groove Drum Roll Momentary</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x97</status>
+                <midino>0x15</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 6 +SHIFT (DECK1) PAD FX1 MODE - press - Groove Drum Roll Latch Toggle</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x15</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 6 (DECK2) PAD FX1 MODE - hold - Groove Drum Roll Momentary</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x99</status>
+                <midino>0x15</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 6 +SHIFT (DECK2) PAD FX1 MODE - press - Groove Drum Roll Latch Toggle</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x15</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 7 (DECK1) PAD FX1 MODE - hold - Groove Drum Trans Momentary</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x97</status>
+                <midino>0x16</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 7 +SHIFT (DECK1) PAD FX1 MODE - press - Groove Drum Trans Latch Toggle</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x16</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 7 (DECK2) PAD FX1 MODE - hold - Groove Drum Trans Momentary</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x99</status>
+                <midino>0x16</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 7 +SHIFT (DECK2) PAD FX1 MODE - press - Groove Drum Trans Latch Toggle</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x16</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 8 (DECK1) PAD FX1 MODE - hold - Groove Drum Release Momentary</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x97</status>
+                <midino>0x17</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 8 +SHIFT (DECK1) PAD FX1 MODE - press - Groove Drum Release Cycle Mode</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x17</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 8 (DECK2) PAD FX1 MODE - hold - Groove Drum Release Momentary</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadPressed</key>
+                <status>0x99</status>
+                <midino>0x17</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 8 +SHIFT (DECK2) PAD FX1 MODE - press - Groove Drum Release Cycle Mode</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.groovePadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x17</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <!-- PAD FX1 MODE (DRUM SWAP) END -->
+
+            <!-- PAD FX2 MODE (AI STEMS & CACHE CONTROL) START -->
+            <control>
+                <description>PAD 1 (DECK1) PAD FX2 MODE - press - Toggle AI Stems Deck 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x97</status>
+                <midino>0x50</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 1 +SHIFT (DECK1) PAD FX2 MODE - press - Toggle AI Stems Deck 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x50</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 1 (DECK2) PAD FX2 MODE - press - Toggle AI Stems Deck 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x99</status>
+                <midino>0x50</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 1 +SHIFT (DECK2) PAD FX2 MODE - press - Toggle AI Stems Deck 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x50</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 2 (DECK1) PAD FX2 MODE - press - Toggle AI Mode 2S/4S</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x97</status>
+                <midino>0x51</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 2 +SHIFT (DECK1) PAD FX2 MODE - press - Toggle AI Mode 2S/4S</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x51</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 2 (DECK2) PAD FX2 MODE - press - Toggle AI Mode 2S/4S</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x99</status>
+                <midino>0x51</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 2 +SHIFT (DECK2) PAD FX2 MODE - press - Toggle AI Mode 2S/4S</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x51</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 3 (DECK1) PAD FX2 MODE - press - Toggle AI Storage RAM/.STEM</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x97</status>
+                <midino>0x52</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 3 +SHIFT (DECK1) PAD FX2 MODE - press - Toggle AI Storage RAM/.STEM</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x52</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 3 (DECK2) PAD FX2 MODE - press - Toggle AI Storage RAM/.STEM</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x99</status>
+                <midino>0x52</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 3 +SHIFT (DECK2) PAD FX2 MODE - press - Toggle AI Storage RAM/.STEM</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x52</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 4 (DECK1) PAD FX2 MODE - press - Save Permanent .stem.mp4 Deck 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x97</status>
+                <midino>0x53</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 4 +SHIFT (DECK1) PAD FX2 MODE - press - Save Permanent .stem.mp4 Deck 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x53</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 4 (DECK2) PAD FX2 MODE - press - Save Permanent .stem.mp4 Deck 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x99</status>
+                <midino>0x53</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 4 +SHIFT (DECK2) PAD FX2 MODE - press - Save Permanent .stem.mp4 Deck 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x53</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 5 (DECK1) PAD FX2 MODE - press - Clear Unpinned AI RAM Cache</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x97</status>
+                <midino>0x54</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 5 +SHIFT (DECK1) PAD FX2 MODE - press - Clear Unpinned AI RAM Cache</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x54</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 5 (DECK2) PAD FX2 MODE - press - Clear Unpinned AI RAM Cache</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x99</status>
+                <midino>0x54</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 5 +SHIFT (DECK2) PAD FX2 MODE - press - Clear Unpinned AI RAM Cache</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x54</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 6 (DECK1) PAD FX2 MODE - press - Unmute All Stems Deck 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x97</status>
+                <midino>0x55</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 6 +SHIFT (DECK1) PAD FX2 MODE - press - Unmute All Stems Deck 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x55</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 6 (DECK2) PAD FX2 MODE - press - Unmute All Stems Deck 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x99</status>
+                <midino>0x55</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 6 +SHIFT (DECK2) PAD FX2 MODE - press - Unmute All Stems Deck 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x55</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 7 (DECK1) PAD FX2 MODE - press - Groove Swap Rate Down Deck 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x97</status>
+                <midino>0x56</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 7 +SHIFT (DECK1) PAD FX2 MODE - press - Groove Swap Rate Reset 1x Deck 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x56</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 7 (DECK2) PAD FX2 MODE - press - Groove Swap Rate Down Deck 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x99</status>
+                <midino>0x56</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 7 +SHIFT (DECK2) PAD FX2 MODE - press - Groove Swap Rate Reset 1x Deck 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x56</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 8 (DECK1) PAD FX2 MODE - press - Groove Swap Rate Up Deck 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x97</status>
+                <midino>0x57</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 8 +SHIFT (DECK1) PAD FX2 MODE - press - Groove Swap Rate Reset 1x Deck 1</description>
+                <group>[Channel1]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x98</status>
+                <midino>0x57</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 8 (DECK2) PAD FX2 MODE - press - Groove Swap Rate Up Deck 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadPressed</key>
+                <status>0x99</status>
+                <midino>0x57</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>PAD 8 +SHIFT (DECK2) PAD FX2 MODE - press - Groove Swap Rate Reset 1x Deck 2</description>
+                <group>[Channel2]</group>
+                <key>PioneerDDJFLX4.aiUtilityPadShiftPressed</key>
+                <status>0x9A</status>
+                <midino>0x57</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <!-- PAD FX2 MODE (AI STEMS & CACHE CONTROL) END -->
+
             <!-- KEYBOARD MODE START -->
             <control>
                 <description>PAD 1 (DECK1) KEYBOARD MODE - press - Toggle Stem 1</description>

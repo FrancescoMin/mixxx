@@ -26,6 +26,12 @@
           <Transform><Not/></Transform>
           <ButtonState>LeftButton</ButtonState>
         </Connection>
+        <Connection>
+          <ConfigKey><Variable name="StemGroup"/>,solo_toggle</ConfigKey>
+          <EmitOnDownPress>true</EmitOnDownPress>
+          <ButtonState>RightButton</ButtonState>
+          <ConnectValueToWidget>false</ConnectValueToWidget>
+        </Connection>
       </PushButton>
 
       <WidgetGroup><Size>4f,0min</Size></WidgetGroup>

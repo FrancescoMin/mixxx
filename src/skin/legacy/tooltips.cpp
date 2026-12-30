@@ -481,6 +481,11 @@ void Tooltips::addStandardTooltips() {
             << QString("%1: %2").arg(leftClick, tr("Adjust beatgrid so the closest beat is aligned with the current play position."))
             << QString("%1: %2").arg(rightClick, tr("Adjust beatgrid to match another playing deck."));
 
+    add("beats_set_downbeat")
+            << tr("Set First Beat of Bar (1.1)")
+            << QString("%1: %2").arg(leftClick, tr("Set the closest beat to the current play position as beat 1 (downbeat) of a 4/4 bar."))
+            << QString("%1: %2").arg(rightClick, tr("Shift the downbeat marker forward by 1 beat."));
+
     add("beats_translate_match_alignment")
             << tr("Adjust Beatgrid")
             << tr("Adjust beatgrid to match another playing deck.");
@@ -1236,8 +1241,9 @@ void Tooltips::addStandardTooltips() {
             << tr("this stem color is also used for the waveform of this stem");
 
     add("StemMuteButton")
-            << tr("Stem Mute")
-            << tr("Toggle the stem mute/unmuted");
+            << tr("Stem Mute / Smart Solo")
+            << tr("Left-click: toggle stem mute/unmuted.")
+            << tr("Right-click: Smart Solo (isolate this stem; right-click again to restore all stems).");
 
     add("StemVolumeKnob")
             << tr("Stem Volume Knob")
@@ -1271,5 +1277,136 @@ void Tooltips::addStandardTooltips() {
 
     add("configure_input")
             << tr("Select and configure a hardware device for this input");
+
+    // Drum Swap & AI Stems Controls
+    add("show_drum_swap")
+            << tr("Drum Swap Strip")
+            << tr("Show/hide the Drum Swap, Capture, and Drum FX strip on decks.");
+
+    add("groove_ai_badge")
+            << tr("AI Stems Status (Click to Toggle / Right-click for Preferences)")
+            << tr("Shows live AI separation / cache state for this deck: AI… (separating), CACHED (RAM hit), CPU (CPU fallback), DISK (.stem.mp4 shadow-loaded), SAV… (exporting .stem.mp4), or NO AI / AI OFF.")
+            << tr("Left-click: toggle per-deck AI Stems (or open Preferences if NO AI). Right-click: open Preferences → Groove & AI Stems.")
+            << tr("Teal border indicates the current playhead chunk is ready for instant stem isolation and Drum Swap.");
+
+    add("groove_ai_progress")
+            << tr("AI Stems Progress")
+            << tr("Shows separation progress (%) or .stem.mp4 disk export progress while SAV… is active.");
+
+    add("groove_ai_mode_2s")
+            << tr("2-Stem Fast Mode (2S)")
+            << tr("Separates Drums + Residual for fast loading and low RAM usage (~52 MB / 5 min). Recommended on 8 GB RAM laptops.");
+
+    add("groove_ai_mode_4s")
+            << tr("4-Stem Full Mode (4S)")
+            << tr("Separates Drums, Bass, Other, and Vocals (~151 MB / 5 min compact int16, lazily allocated per chunk). Requires a 4-stem ONNX model (htdemucs_fp16weights.onnx).");
+
+    add("groove_ai_storage_ram")
+            << tr("Session RAM Cache Mode")
+            << tr("Keeps AI stems in volatile session RAM LRU cache only (zero disk writes).");
+
+    add("groove_ai_storage_disk")
+            << tr("Permanent .stem.mp4 Disk Mode")
+            << tr("Automatically exports completed 4-stem tracks to .stem.mp4 for instant 0 ms / 0 MB shadow-load on future loads.");
+
+    add("groove_ai_storage_toggle")
+            << tr("AI Stems Storage Mode (RAM / .STEM)")
+            << tr("Toggle between volatile session RAM cache and automatic permanent .stem.mp4 disk export.");
+
+    add("groove_ai_save_disk")
+            << tr("Save Permanent .stem.mp4")
+            << tr("Click to save this track's 4-stem separation as a permanent .stem.mp4 file (works even in RAM mode). Shows SAV… while exporting and DISK when cached.");
+
+    add("groove_slot_button")
+            << tr("Groove Drum Loop Slot (1–8)")
+            << tr("Left-click: select this slot for Drum Swap.")
+            << tr("Right-click: set this slot as target for Drum Capture.")
+            << tr("Border color: dim = empty, cyan = preset loop, amber = captured loop.");
+
+    add("groove_slot_label")
+            << tr("Active Groove Slot")
+            << tr("Displays the name and BPM of the currently selected Drum Swap loop slot.");
+
+    add("groove_rate_half")
+            << tr("Groove Swap Rate ½×")
+            << tr("Play the swapped drum loop at half-time (0.5× beatgrid speed).");
+
+    add("groove_rate_one")
+            << tr("Groove Swap Rate 1×")
+            << tr("Play the swapped drum loop at normal tempo (1× beatgrid speed).");
+
+    add("groove_rate_double")
+            << tr("Groove Swap Rate 2×")
+            << tr("Play the swapped drum loop at double-time (2× beatgrid speed).");
+
+    add("groove_swap_gain")
+            << tr("Groove Swap Gain")
+            << tr("Adjusts the output gain of the replacement drum loop.")
+            << resetWithRightAndDoubleClick;
+
+    add("groove_swap_btn")
+            << tr("Drum Swap (SWAP / ARM)")
+            << tr("Replaces the deck's Drums stem in real time with the selected Groove Bank loop.")
+            << tr("Blinks ARM while waiting for the next downbeat (Quantize) or first AI stem chunk.");
+
+    add("groove_capture_btn")
+            << tr("Drum Capture (CAP)")
+            << tr("Captures the deck's live Drums stem into the target slot (right-click slot 1–8 to choose target).");
+
+    add("groove_capture_target")
+            << tr("Drum Capture Target Slot (→1–8)")
+            << tr("Shows which Groove Bank slot (1–8) will be overwritten when pressing CAP. Right-click any slot button 1–8 to change the target.");
+
+    add("groove_capture_1b")
+            << tr("Capture Length: 1 Bar")
+            << tr("Set Drum Capture length to 1 bar (4 beats).");
+
+    add("groove_capture_2b")
+            << tr("Capture Length: 2 Bars")
+            << tr("Set Drum Capture length to 2 bars (8 beats).");
+
+    add("groove_capture_4b")
+            << tr("Capture Length: 4 Bars")
+            << tr("Set Drum Capture length to 4 bars (16 beats).");
+
+    add("groove_roll_btn")
+            << tr("Drum Roll")
+            << tr("Applies a beat-synced loop roll exclusively to the Drums stem (post-Swap).");
+
+    add("groove_trans_btn")
+            << tr("Drum Trans")
+            << tr("Applies a beat-synced rhythmic gate (transformer) exclusively to the Drums stem.");
+
+    add("groove_release_btn")
+            << tr("Drum Release FX")
+            << tr("Applies Echo, Vinyl Brake, or Backspin exclusively to the Drums stem.");
+
+    add("groove_release_echo")
+            << tr("Release FX Mode: Echo")
+            << tr("Select Echo Out for Drum Release FX.");
+
+    add("groove_release_brake")
+            << tr("Release FX Mode: Brake")
+            << tr("Select Vinyl Brake for Drum Release FX.");
+
+    add("groove_release_backspin")
+            << tr("Release FX Mode: Backspin")
+            << tr("Select Backspin for Drum Release FX.");
+
+    add("groove_cache_ram")
+            << tr("AI Stems Session RAM Cache")
+            << tr("Current RAM usage (MB) of lazily-allocated AI stem chunks. Click to open Preferences → Groove & AI Stems.");
+
+    add("groove_cache_clear")
+            << tr("Clear AI RAM Cache (CLR)")
+            << tr("Immediately evicts unpinned tracks from session RAM cache (tracks currently loaded on decks stay warm).");
+
+    add("groove_cache_disk")
+            << tr("Permanent .stem.mp4 Disk Cache")
+            << tr("Number of permanent .stem.mp4 files ready on disk for instant 0 ms / 0 MB shadow-load. Click to open Preferences → Groove & AI Stems.");
+
+    add("groove_batch_cancel")
+            << tr("AI Stems Library Batch Queue")
+            << tr("Number of tracks queued for background .stem.mp4 pre-generation. Click to cancel remaining batch jobs.");
 
 }

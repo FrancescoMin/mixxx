@@ -200,6 +200,7 @@ allshader::WaveformRenderMark::WaveformRenderMark(
         ::WaveformRendererAbstract::PositionSource type)
         : ::WaveformRenderMarkBase(waveformWidget, false),
           m_beatsUntilMark(0),
+          m_beatsSinceMark(-1),
           m_timeUntilMark(0.0),
           m_currentBeatPosition(0.0),
           m_nextBeatPosition(0.0),
@@ -400,6 +401,7 @@ void allshader::WaveformRenderMark::update() {
 
     const double playPosition = m_pWaveformRenderer->getTruePosSample(positionType);
     double nextMarkPosition = m_defaultNextMarkPosition;
+    double prevMarkPosition = -1.0;
 
     GeometryNode* pRangeChild = static_cast<GeometryNode*>(m_pRangeNodesParent->firstChild());
 
@@ -429,10 +431,14 @@ void allshader::WaveformRenderMark::update() {
             continue;
         }
 
-        if (pMark->isShowUntilNext() &&
-                samplePosition >= playPosition + 1.0 &&
-                samplePosition < nextMarkPosition) {
-            nextMarkPosition = samplePosition;
+        if (pMark->isShowUntilNext()) {
+            if (samplePosition >= playPosition + 1.0 &&
+                    samplePosition < nextMarkPosition) {
+                nextMarkPosition = samplePosition;
+            } else if (samplePosition <= playPosition + 1.0 &&
+                    samplePosition > prevMarkPosition) {
+                prevMarkPosition = samplePosition;
+            }
         }
         const double sampleEndPosition = pMark->getSampleEndPosition();
 
@@ -540,9 +546,12 @@ void allshader::WaveformRenderMark::update() {
         m_lastPlayMarkerPos = playMarkerPos;
     }
 
-    if (hasWaveform && (m_untilMarkShowBeats || m_untilMarkShowTime)) {
-        updateUntilMark(playPosition, nextMarkPosition);
-        updateDigitsNodeForUntilMark(roundToFloatPixel(playMarkerPos + 20.f));
+    const bool showHotcueBars = !m_isSlipRenderer &&
+            WaveformWidgetFactory::isCreated() &&
+            WaveformWidgetFactory::instance()->getHotcueBarDistances();
+    if (hasWaveform && (showHotcueBars || m_untilMarkShowBeats || m_untilMarkShowTime)) {
+        updateUntilMark(playPosition, nextMarkPosition, prevMarkPosition);
+        updateDigitsNodeForUntilMark(roundToFloatPixel(playMarkerPos), showHotcueBars);
     } else {
         m_pDigitsRenderNode->clear();
     }
@@ -552,7 +561,8 @@ void allshader::WaveformRenderMark::setDefaultNextMarkPosition(double nextMarkPo
     m_defaultNextMarkPosition = nextMarkPosition >= 0 ? nextMarkPosition : kDefaultNextMarkPosition;
 }
 
-void allshader::WaveformRenderMark::updateDigitsNodeForUntilMark(float x) {
+void allshader::WaveformRenderMark::updateDigitsNodeForUntilMark(
+        float playMarkerPos, bool showHotcueBars) {
     const auto untilMarkMaxHeightForText = getMaxHeightForText(m_untilMarkTextHeightLimit);
 
     m_pDigitsRenderNode->updateTexture(m_pWaveformRenderer->getContext(),
@@ -560,15 +570,23 @@ void allshader::WaveformRenderMark::updateDigitsNodeForUntilMark(float x) {
             untilMarkMaxHeightForText,
             m_pWaveformRenderer->getDevicePixelRatio());
 
-    const QString beatsUntilMark =
-            m_untilMarkShowBeats && m_beatsUntilMark > 0
-            ? QString::number(m_beatsUntilMark)
+    QString beatsUntilMark;
+    if (m_beatsUntilMark > 0) {
+        if (showHotcueBars) {
+            beatsUntilMark = mixxx::Beats::formatBarsBeatsDistance(-m_beatsUntilMark);
+        } else if (m_untilMarkShowBeats) {
+            beatsUntilMark = QString::number(m_beatsUntilMark);
+        }
+    }
+    const QString beatsSinceMark =
+            showHotcueBars && m_beatsSinceMark >= 0
+            ? mixxx::Beats::formatBarsBeatsDistance(m_beatsSinceMark)
             : QString{};
     const QString timeUntilMark =
             m_untilMarkShowTime && m_timeUntilMark > 0.0
             ? timeSecToString(m_timeUntilMark)
             : QString{};
-    if (beatsUntilMark.isEmpty() && timeUntilMark.isEmpty()) {
+    if (beatsUntilMark.isEmpty() && beatsSinceMark.isEmpty() && timeUntilMark.isEmpty()) {
         m_pDigitsRenderNode->clear();
         return;
     }
@@ -579,7 +597,9 @@ void allshader::WaveformRenderMark::updateDigitsNodeForUntilMark(float x) {
             ? m_pWaveformRenderer->getBreadth() - ch
             : m_pWaveformRenderer->getBreadth() / 2.f;
 
-    bool multiLine = m_untilMarkShowBeats && m_untilMarkShowTime &&
+    const bool showRightBeats = !beatsUntilMark.isEmpty();
+    const bool showRightTime = !timeUntilMark.isEmpty();
+    const bool multiLine = showRightBeats && showRightTime &&
             ch * 2.f < untilMarkMaxHeightForText;
 
     if (multiLine) {
@@ -593,12 +613,30 @@ void allshader::WaveformRenderMark::updateDigitsNodeForUntilMark(float x) {
         }
     }
 
-    m_pDigitsRenderNode->update(
-            x,
-            y,
-            multiLine,
-            beatsUntilMark,
-            timeUntilMark);
+    std::vector<DigitsRenderNode::Label> labels;
+    if (!beatsSinceMark.isEmpty()) {
+        const float leftW = m_pDigitsRenderNode->measureWidth(beatsSinceMark);
+        const float xLeft = playMarkerPos - 20.f - leftW;
+        if (xLeft >= 2.f) {
+            labels.push_back({xLeft, y, beatsSinceMark});
+        }
+    }
+
+    float xRight = playMarkerPos + 20.f;
+    float yRight = y;
+    if (showRightBeats) {
+        labels.push_back({xRight, yRight, beatsUntilMark});
+        if (multiLine) {
+            yRight += ch;
+        } else {
+            xRight += m_pDigitsRenderNode->measureWidth(beatsUntilMark) + ch * 0.75f;
+        }
+    }
+    if (showRightTime) {
+        labels.push_back({xRight, yRight, timeUntilMark});
+    }
+
+    m_pDigitsRenderNode->updateLabels(labels);
 }
 
 // Generate the texture used to draw the play position marker.
@@ -729,16 +767,27 @@ void allshader::WaveformRenderMark::updateEndMarkImage(WaveformMarkPointer pMark
 }
 
 void allshader::WaveformRenderMark::updateUntilMark(
-        double playPosition, double nextMarkPosition) {
+        double playPosition, double nextMarkPosition, double prevMarkPosition) {
     m_beatsUntilMark = 0;
+    m_beatsSinceMark = -1;
     m_timeUntilMark = 0.0;
-    if (nextMarkPosition == kDefaultNextMarkPosition) {
+
+    TrackPointer trackInfo = m_pWaveformRenderer->getTrackInfo();
+    if (!trackInfo) {
         return;
     }
 
-    TrackPointer trackInfo = m_pWaveformRenderer->getTrackInfo();
+    mixxx::BeatsPointer trackBeats = trackInfo->getBeats();
+    if (trackBeats && prevMarkPosition >= 0.0) {
+        const auto signedSince = trackBeats->signedBeatsFromCue(
+                mixxx::audio::FramePos::fromEngineSamplePos(playPosition),
+                mixxx::audio::FramePos::fromEngineSamplePos(prevMarkPosition));
+        if (signedSince.has_value() && *signedSince >= 0) {
+            m_beatsSinceMark = *signedSince;
+        }
+    }
 
-    if (!trackInfo) {
+    if (nextMarkPosition == kDefaultNextMarkPosition) {
         return;
     }
 
@@ -758,7 +807,6 @@ void allshader::WaveformRenderMark::updateUntilMark(
                 0.0, remainingFrames / trackInfo->getSampleRate());
     }
 
-    mixxx::BeatsPointer trackBeats = trackInfo->getBeats();
     if (!trackBeats) {
         return;
     }

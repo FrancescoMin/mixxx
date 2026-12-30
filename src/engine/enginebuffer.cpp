@@ -19,6 +19,10 @@
 #include "engine/controls/quantizecontrol.h"
 #include "engine/controls/ratecontrol.h"
 #include "engine/enginemixer.h"
+#ifdef __STEM__
+#include "engine/groove/ai/ramstemmanager.h"
+#include "engine/groove/ai/ramstemtrackbuffer.h"
+#endif
 #include "engine/readaheadmanager.h"
 #include "engine/sync/enginesync.h"
 #include "engine/sync/synccontrol.h"
@@ -101,7 +105,12 @@ EngineBuffer::EngineBuffer(const QString& group,
           m_lastBufferSize(0)
 #ifdef __STEM__
           ,
-          m_stemMask()
+          m_stemMask(),
+          m_pRamStemManager(nullptr),
+          m_pAiStemBuffer(nullptr),
+          m_aiStemEnabled(true),
+          m_aiStemPairCount(0),
+          m_shadowStemActive(false)
 #endif
 {
     // This should be a static assertion, but isValid() is not constexpr.
@@ -313,6 +322,18 @@ EngineBuffer::~EngineBuffer() {
     df.close();
 #endif
 
+#ifdef __STEM__
+    if (auto* pOldAi = m_pAiStemBuffer.exchange(nullptr, std::memory_order_acq_rel)) {
+        m_aiStemPairCount.store(0, std::memory_order_release);
+        if (m_pReadAheadManager != nullptr) {
+            m_pReadAheadManager->setAiStemBuffer(nullptr, nullptr, 0);
+        }
+        if (m_pRamStemManager != nullptr) {
+            m_pRamStemManager->detachTrack(pOldAi);
+        }
+    }
+#endif
+
     delete m_pReadAheadManager;
     delete m_pReader;
 
@@ -350,6 +371,169 @@ EngineBuffer::~EngineBuffer() {
 void EngineBuffer::bindWorkers(EngineWorkerScheduler* pWorkerScheduler) {
     m_pReader->setScheduler(pWorkerScheduler);
 }
+
+#ifdef __STEM__
+void EngineBuffer::setRamStemManager(mixxx::groove::ai::RamStemManager* pManager) {
+    mixxx::groove::ai::RamStemTrackBuffer* pOldAi = nullptr;
+    mixxx::groove::ai::RamStemManager* pOldManager = nullptr;
+    {
+        QMutexLocker locker(&m_pause);
+        pOldManager = m_pRamStemManager;
+        if (pManager != m_pRamStemManager) {
+            pOldAi = m_pAiStemBuffer.exchange(nullptr, std::memory_order_acq_rel);
+            const bool wasAiActive =
+                    m_aiStemPairCount.exchange(0, std::memory_order_acq_rel) > 0;
+            if (m_pReadAheadManager != nullptr) {
+                m_pReadAheadManager->setAiStemBuffer(nullptr, nullptr, 0);
+            }
+            if ((pOldAi != nullptr || wasAiActive) &&
+                    (m_channelCount == 4 || m_channelCount == 8)) {
+                m_channelCount = mixxx::audio::ChannelCount::stereo();
+                m_bCrossfadeReady = false;
+            }
+            m_pRamStemManager = pManager;
+        }
+    }
+    if (pOldAi != nullptr && pOldManager != nullptr) {
+        pOldManager->detachTrack(pOldAi);
+    }
+}
+
+void EngineBuffer::setPermanentStemStore(mixxx::groove::ai::PermanentStemStore* pStore) {
+    if (m_pReader != nullptr) {
+        m_pReader->setPermanentStemStore(pStore);
+    }
+}
+
+int EngineBuffer::loadedTrackSampleRate() const {
+    const double sr = m_pTrackSampleRate ? m_pTrackSampleRate->get() : 0.0;
+    return (sr > 0.0) ? static_cast<int>(std::lround(sr)) : 0;
+}
+
+SINT EngineBuffer::loadedTrackTotalFrames() const {
+    const double samples = m_pTrackSamples ? m_pTrackSamples->get() : 0.0;
+    return (samples > 0.0) ? static_cast<SINT>(std::llround(samples / 2.0)) : 0;
+}
+
+void EngineBuffer::setAiStemEnabled(bool enabled) {
+    m_aiStemEnabled.store(enabled, std::memory_order_release);
+    if (m_pReadAheadManager != nullptr) {
+        m_pReadAheadManager->setAiStemEnabled(enabled);
+    }
+
+    // If AI was turned ON while a regular stereo track is already loaded,
+    // either attach a new AI buffer or reconcile any 2S <-> 4S mode change that
+    // happened while AI was OFF.
+    if (!enabled) {
+        return;
+    }
+    refreshAiStemMode();
+}
+
+bool EngineBuffer::refreshAiStemMode() {
+    if (!m_aiStemEnabled.load(std::memory_order_acquire)) {
+        return false;
+    }
+
+    TrackPointer pTrack;
+    mixxx::groove::ai::RamStemManager* pAiMgr = nullptr;
+    int srInt = 0;
+    SINT totalFrames = 0;
+    mixxx::groove::ai::AiStemMode targetMode = mixxx::groove::ai::AiStemMode::TwoStem;
+    int targetPairs = 2;
+
+    {
+        QMutexLocker locker(&m_pause);
+        pAiMgr = m_pRamStemManager;
+        if (pAiMgr == nullptr || !pAiMgr->isAvailable() ||
+                !m_pCurrentTrack ||
+                !m_pCurrentTrack->getStemInfo().isEmpty()) {
+            return false;
+        }
+        const bool alreadyAi = m_aiStemPairCount.load(std::memory_order_acquire) > 0;
+        if (!alreadyAi && m_channelCount > mixxx::audio::ChannelCount::stereo()) {
+            // Native multi-channel stem track (.stem.mp4) — never override with AI.
+            return false;
+        }
+
+        targetMode = pAiMgr->effectiveMode(pAiMgr->preferredMode());
+        targetPairs = mixxx::groove::ai::aiStemPairCount(targetMode);
+        auto* pCurBuf = m_pAiStemBuffer.load(std::memory_order_acquire);
+        const bool bufferMatchesTarget =
+                (pCurBuf != nullptr) &&
+                (targetMode == mixxx::groove::ai::AiStemMode::TwoStem ||
+                        pCurBuf->mode() == mixxx::groove::ai::AiStemMode::FourStem);
+        if (alreadyAi && m_aiStemPairCount.load(std::memory_order_acquire) == targetPairs &&
+                m_channelCount == mixxx::audio::ChannelCount::fromInt(targetPairs * 2) &&
+                bufferMatchesTarget) {
+            return false;
+        }
+
+        const double sr = m_pTrackSampleRate ? m_pTrackSampleRate->get() : 0.0;
+        const double engineSamples = m_pTrackSamples ? m_pTrackSamples->get() : 0.0;
+        if (sr <= 0.0 || engineSamples <= 0.0) {
+            return false;
+        }
+        pTrack = m_pCurrentTrack;
+        srInt = static_cast<int>(std::lround(sr));
+        totalFrames = static_cast<SINT>(std::llround(engineSamples / 2.0));
+    }
+
+    if (!pTrack || srInt <= 0 || totalFrames <= 0) {
+        return false;
+    }
+
+    const QString trackKey = mixxx::groove::ai::RamStemManager::makeTrackKey(pTrack);
+    auto* pNewAiBuf = pAiMgr->attachTrack(
+            trackKey,
+            pTrack->getLocation(),
+            pTrack,
+            srInt,
+            totalFrames,
+            {},
+            targetMode);
+    if (pNewAiBuf == nullptr) {
+        return false;
+    }
+
+    mixxx::groove::ai::RamStemTrackBuffer* pOldAiBuf = nullptr;
+    bool adopted = false;
+    {
+        QMutexLocker locker(&m_pause);
+        const bool stillStereoOrAi =
+                (m_aiStemPairCount.load(std::memory_order_acquire) > 0) ||
+                (m_channelCount <= mixxx::audio::ChannelCount::stereo());
+        if (m_pCurrentTrack == pTrack &&
+                m_pRamStemManager == pAiMgr &&
+                m_aiStemEnabled.load(std::memory_order_acquire) &&
+                stillStereoOrAi) {
+            pOldAiBuf = m_pAiStemBuffer.exchange(pNewAiBuf, std::memory_order_acq_rel);
+            m_channelCount = mixxx::audio::ChannelCount::fromInt(targetPairs * 2);
+            m_aiStemPairCount.store(targetPairs, std::memory_order_release);
+            m_bCrossfadeReady = false;
+            if (m_pReadAheadManager != nullptr) {
+                m_pReadAheadManager->setAiStemBuffer(pAiMgr, pNewAiBuf, srInt);
+                m_pReadAheadManager->setAiStemEnabled(true);
+                m_pReadAheadManager->notifySeek(m_playPos.toSamplePos(m_channelCount));
+            }
+            if (m_pScale != nullptr) {
+                m_pScale->clear();
+            }
+            m_bScalerChanged = true;
+            adopted = true;
+        }
+    }
+
+    if (!adopted) {
+        pAiMgr->detachTrack(pNewAiBuf);
+        return false;
+    }
+    if (pOldAiBuf != nullptr) {
+        pAiMgr->detachTrack(pOldAiBuf);
+    }
+    return true;
+}
+#endif
 
 void EngineBuffer::enableIndependentPitchTempoScaling(bool bEnable,
         const std::size_t bufferSize) {
@@ -558,12 +742,74 @@ void EngineBuffer::slotTrackLoaded(TrackPointer pTrack,
         kLogger.trace() << "slotTrackLoaded" << getGroup();
     }
     TrackPointer pOldTrack = m_pCurrentTrack;
+
+#ifdef __STEM__
+    mixxx::groove::ai::RamStemTrackBuffer* pNewAiBuf = nullptr;
+    mixxx::groove::ai::RamStemManager* pAiMgr = m_pRamStemManager;
+    mixxx::groove::ai::AiStemMode activeAiMode = mixxx::groove::ai::AiStemMode::TwoStem;
+    if (pAiMgr != nullptr &&
+            pAiMgr->isAvailable() &&
+            m_aiStemEnabled.load(std::memory_order_acquire) &&
+            pTrack &&
+            trackChannelCount <= mixxx::audio::ChannelCount::stereo() &&
+            trackSampleRate.isValid() &&
+            trackNumFrame.isValid() &&
+            trackNumFrame.value() > 0.0) {
+        activeAiMode = pAiMgr->effectiveMode(pAiMgr->preferredMode());
+        const QString trackKey = mixxx::groove::ai::RamStemManager::makeTrackKey(pTrack);
+        const auto totalFrames = static_cast<SINT>(std::llround(trackNumFrame.value()));
+        pNewAiBuf = pAiMgr->attachTrack(
+                trackKey,
+                pTrack->getLocation(),
+                pTrack,
+                static_cast<int>(trackSampleRate.value()),
+                totalFrames,
+                {},
+                activeAiMode);
+    }
+    mixxx::groove::ai::RamStemTrackBuffer* pOldAiBuf = nullptr;
+#endif
+
     m_pause.lock();
 
     m_visualPlayPos->setInvalid();
     m_playPos = kInitialPlayPosition; // for execute seeks to 0.0
     m_pCurrentTrack = pTrack;
 
+#ifdef __STEM__
+    const bool shadowStemLoaded =
+            (m_pReader != nullptr && m_pReader->isShadowStemLoaded() &&
+                    trackChannelCount == mixxx::audio::ChannelCount::stem());
+    pOldAiBuf = m_pAiStemBuffer.exchange(pNewAiBuf, std::memory_order_acq_rel);
+    if (pNewAiBuf != nullptr && m_pRamStemManager == pAiMgr) {
+        const int activePairs = mixxx::groove::ai::aiStemPairCount(activeAiMode);
+        m_channelCount = mixxx::audio::ChannelCount::fromInt(activePairs * 2);
+        m_aiStemPairCount.store(activePairs, std::memory_order_release);
+        m_shadowStemActive.store(false, std::memory_order_release);
+        m_pReadAheadManager->setAiStemBuffer(
+                pAiMgr, pNewAiBuf, static_cast<int>(trackSampleRate.value()));
+        m_pReadAheadManager->setAiStemEnabled(m_aiStemEnabled.load(std::memory_order_acquire));
+    } else {
+        m_aiStemPairCount.store(0, std::memory_order_release);
+        m_shadowStemActive.store(shadowStemLoaded, std::memory_order_release);
+        m_pReadAheadManager->setAiStemBuffer(nullptr, nullptr, 0);
+        m_channelCount = trackChannelCount;
+        if (m_channelCount > mixxx::audio::ChannelCount::stereo()) {
+            // The sample count is indicated downmix. This means that for stem
+            // track, we only consider the track in stereo, as it is perceived by
+            // the user on deck output
+            VERIFY_OR_DEBUG_ASSERT(m_channelCount % mixxx::audio::ChannelCount::stereo() == 0) {
+                // Make it stereo for the frame calculation
+                kLogger.warning() << "Odd number of channel in the track is not supported";
+            };
+        } else {
+            // The EngineBuffer only works with stereo channels. If the track is
+            // mono, it will be passed through the AudioSourceStereoProxy. See
+            // CachingReaderChunk::bufferSampleFrames
+            m_channelCount = mixxx::audio::ChannelCount::stereo();
+        }
+    }
+#else
     m_channelCount = trackChannelCount;
     if (m_channelCount > mixxx::audio::ChannelCount::stereo()) {
         // The sample count is indicated downmix. This means that for stem
@@ -579,6 +825,7 @@ void EngineBuffer::slotTrackLoaded(TrackPointer pTrack,
         // CachingReaderChunk::bufferSampleFrames
         m_channelCount = mixxx::audio::ChannelCount::stereo();
     }
+#endif
 
     m_pTrackSamples->set(trackNumFrame.toEngineSamplePos());
     m_pTrackSampleRate->set(trackSampleRate.toDouble());
@@ -597,6 +844,12 @@ void EngineBuffer::slotTrackLoaded(TrackPointer pTrack,
 
     // Reset the pitch value for the new track.
     m_pause.unlock();
+
+#ifdef __STEM__
+    if (pOldAiBuf != nullptr && pAiMgr != nullptr) {
+        pAiMgr->detachTrack(pOldAiBuf);
+    }
+#endif
 
     notifyTrackLoaded(pTrack, pOldTrack);
 
@@ -661,7 +914,22 @@ void EngineBuffer::ejectTrack() {
 
     m_queuedSeek.setValue(kNoQueuedSeek);
 
+#ifdef __STEM__
+    mixxx::groove::ai::RamStemTrackBuffer* pOldAiBuf =
+            m_pAiStemBuffer.exchange(nullptr, std::memory_order_acq_rel);
+    m_aiStemPairCount.store(0, std::memory_order_release);
+    m_shadowStemActive.store(false, std::memory_order_release);
+    m_pReadAheadManager->setAiStemBuffer(nullptr, nullptr, 0);
+    m_channelCount = mixxx::audio::ChannelCount::stereo();
+#endif
+
     m_pause.unlock();
+
+#ifdef __STEM__
+    if (pOldAiBuf != nullptr && m_pRamStemManager != nullptr) {
+        m_pRamStemManager->detachTrack(pOldAiBuf);
+    }
+#endif
 
     // Close open file handles by unloading the current track
     m_pReader->newTrack(TrackPointer());
@@ -1216,6 +1484,56 @@ void EngineBuffer::processTrackLocked(
     hintReader(rate);
 }
 
+#ifdef __STEM__
+void EngineBuffer::processForChannelCount(
+        CSAMPLE* pOutput,
+        const std::size_t bufferSize,
+        mixxx::audio::ChannelCount expectedChannelCount) {
+    m_pReader->process();
+    m_sampleRate = mixxx::audio::SampleRate::fromDouble(m_pSampleRate->get());
+
+    if (isTrackLoaded() && m_pause.tryLock()) {
+        if (m_channelCount == expectedChannelCount &&
+                (bufferSize % m_channelCount) == 0) {
+            m_pScaleLinear->setSignal(m_sampleRate, m_channelCount);
+            m_pScaleST->setSignal(m_sampleRate, m_channelCount);
+#ifdef __RUBBERBAND__
+            m_pScaleRB->setSignal(m_sampleRate, m_channelCount);
+#endif
+            processTrackLocked(pOutput, bufferSize, m_sampleRate);
+        } else {
+            // A live 2S <-> 4S channel count transition occurred between
+            // EngineDeck reading getChannelCount() and acquiring m_pause.
+            // Output a clean silent buffer for this single callback; the next
+            // callback will run with the updated channel count.
+            SampleUtil::clear(pOutput, bufferSize);
+            m_rate_old = 0;
+            m_speed_old = 0;
+            m_actual_speed = 0;
+            m_scratching_old = false;
+        }
+        m_pause.unlock();
+    } else {
+        SampleUtil::clear(pOutput, bufferSize);
+        m_rate_old = 0;
+        m_speed_old = 0;
+        m_actual_speed = 0;
+        m_scratching_old = false;
+    }
+
+#ifdef __SCALER_DEBUG__
+    for (std::size_t i = 0; i < bufferSize; i += 2) {
+        writer << pOutput[i] << "\n";
+    }
+#endif
+
+    m_pSyncControl->updateAudible();
+
+    m_lastBufferSize = bufferSize;
+    m_bCrossfadeReady = false;
+}
+#endif
+
 void EngineBuffer::process(CSAMPLE* pOutput, const std::size_t bufferSize) {
     // Bail if we receive a buffer size with incomplete sample frames. Assert in debug builds.
     VERIFY_OR_DEBUG_ASSERT((bufferSize % m_channelCount) == 0) {
@@ -1667,9 +1985,11 @@ void EngineBuffer::collectFeatures(GroupFeatureState* pGroupFeatures) const {
 void EngineBuffer::slotUpdatedTrackBeats() {
     TrackPointer pTrack = m_pCurrentTrack;
     if (pTrack) {
+        mixxx::BeatsPointer pBeats = pTrack->getBeats();
         for (const auto& pControl : std::as_const(m_engineControls)) {
-            pControl->trackBeatsUpdated(pTrack->getBeats());
+            pControl->trackBeatsUpdated(pBeats);
         }
+        emit trackBeatsUpdated(pBeats);
     }
 }
 

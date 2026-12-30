@@ -213,6 +213,19 @@ SINT EngineBufferScaleRubberBand::retrieveAndDeinterleave(
                 m_buffers[1].data(frameOffset),
                 receivedFrames);
         break;
+    case 4: {
+        const CSAMPLE* pCh0 = m_buffers[0].data(frameOffset);
+        const CSAMPLE* pCh1 = m_buffers[1].data(frameOffset);
+        const CSAMPLE* pCh2 = m_buffers[2].data(frameOffset);
+        const CSAMPLE* pCh3 = m_buffers[3].data(frameOffset);
+        for (SINT frameIdx = 0; frameIdx < receivedFrames; ++frameIdx) {
+            const SINT base = frameIdx * 4;
+            pBuffer[base] = pCh0[frameIdx];
+            pBuffer[base + 1] = pCh1[frameIdx];
+            pBuffer[base + 2] = pCh2[frameIdx];
+            pBuffer[base + 3] = pCh3[frameIdx];
+        }
+    } break;
     case mixxx::audio::ChannelCount::stem():
         SampleUtil::interleaveBuffer(pBuffer,
                 m_buffers[0].data(frameOffset),
@@ -238,9 +251,10 @@ SINT EngineBufferScaleRubberBand::retrieveAndDeinterleave(
         //
         // Because of the unanticipated number of buffer and channel, we cannot
         // use any SampleUtil in this case
-        for (SINT frameIdx = 0; frameIdx < frames; ++frameIdx) {
+        for (SINT frameIdx = 0; frameIdx < receivedFrames; ++frameIdx) {
             for (int channel = 0; channel < chCount; channel++) {
-                pBuffer[frameIdx * chCount + channel] = m_buffers[channel].data()[frameIdx];
+                pBuffer[frameIdx * chCount + channel] =
+                        m_buffers[channel].data(frameOffset)[frameIdx];
             }
         }
     } break;
@@ -265,6 +279,19 @@ void EngineBufferScaleRubberBand::deinterleaveAndProcess(
                 pBuffer,
                 frames);
         break;
+    case 4: {
+        CSAMPLE* pCh0 = m_buffers[0].data();
+        CSAMPLE* pCh1 = m_buffers[1].data();
+        CSAMPLE* pCh2 = m_buffers[2].data();
+        CSAMPLE* pCh3 = m_buffers[3].data();
+        for (SINT frameIdx = 0; frameIdx < frames; ++frameIdx) {
+            const SINT base = frameIdx * 4;
+            pCh0[frameIdx] = pBuffer[base];
+            pCh1[frameIdx] = pBuffer[base + 1];
+            pCh2[frameIdx] = pBuffer[base + 2];
+            pCh3[frameIdx] = pBuffer[base + 3];
+        }
+    } break;
     case mixxx::audio::ChannelCount::stem():
         SampleUtil::deinterleaveBuffer(
                 m_buffers[0].data(),

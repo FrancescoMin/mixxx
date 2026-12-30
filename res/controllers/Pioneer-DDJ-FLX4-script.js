@@ -226,6 +226,20 @@ PioneerDDJFLX4.pitchPadsModesStatus = {
 // Pitch shift (KEY SHIFT) pad 1 control (pad control = [this value] + [pad  number] - 1)
 PioneerDDJFLX4.pitchPadsFirstControl = 0x70;
 
+// Drum Swap (PAD FX1) & AI Stems Utility (PAD FX2) pads mode status and base notes
+PioneerDDJFLX4.groovePadsModesStatus = {
+    "[Channel1]": [0x97, 0x98],
+    "[Channel2]": [0x99, 0x9A],
+};
+PioneerDDJFLX4.groovePadsFirstControl = 0x10;
+PioneerDDJFLX4.aiUtilityPadsFirstControl = 0x50;
+PioneerDDJFLX4.grooveBlinkTick = 0;
+PioneerDDJFLX4.grooveBlinkTimer = 0;
+PioneerDDJFLX4.grooveMomentaryHeld = {
+    "[Channel1]": {roll: false, trans: false, release: false},
+    "[Channel2]": {roll: false, trans: false, release: false},
+};
+
 PioneerDDJFLX4.quickJumpSize = 32;
 
 // Used for tempo slider
@@ -311,6 +325,74 @@ PioneerDDJFLX4.init = function() {
     // Register callbacks for each deck, when the pitch shift is modified
     engine.makeConnection("[Channel1]", "pitch_adjust", PioneerDDJFLX4.pitchAdjusted);
     engine.makeConnection("[Channel2]", "pitch_adjust", PioneerDDJFLX4.pitchAdjusted);
+
+    // Register callbacks for Drum Swap (PAD FX1 mode) & AI Stems Utility (PAD FX2 mode)
+    for (let deck = 1; deck <= 2; deck++) {
+        const deckGroup = `[Channel${deck}]`;
+        const grooveGroup = `[Channel${deck}_groove]`;
+        engine.makeConnection(grooveGroup, "drum_swap_enabled", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "drum_swap_slot", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "drum_swap_slot_loaded", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "drum_swap_armed", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "drum_swap_rate_mult", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "drum_capture_active", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "drum_capture_bars", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "drum_roll_enabled", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "drum_trans_enabled", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "drum_release_enabled", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "drum_release_mode", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "ai_stem_enabled", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "ai_stem_status", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "ai_stem_chunk_ready", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "ai_stem_active", PioneerDDJFLX4.grooveStateChanged);
+        engine.makeConnection(grooveGroup, "ai_stem_disk_cached", PioneerDDJFLX4.grooveStateChanged);
+        PioneerDDJFLX4.updateGroovePadLights(deckGroup);
+        PioneerDDJFLX4.updateStemPadLights(deckGroup);
+        PioneerDDJFLX4.updateAiUtilityPadLights(deckGroup);
+    }
+    engine.makeConnection("[DrumSwap]", "ai_stem_mode", PioneerDDJFLX4.aiGlobalStateChanged);
+    engine.makeConnection("[DrumSwap]", "ai_stem_mode_display", PioneerDDJFLX4.aiGlobalStateChanged);
+    engine.makeConnection("[DrumSwap]", "ai_stem_storage", PioneerDDJFLX4.aiGlobalStateChanged);
+    engine.makeConnection("[DrumSwap]", "ai_stem_storage_display", PioneerDDJFLX4.aiGlobalStateChanged);
+    engine.makeConnection("[DrumSwap]", "ai_cache_mb", PioneerDDJFLX4.aiGlobalStateChanged);
+    for (let slot = 0; slot < 8; slot++) {
+        engine.makeConnection("[GrooveBank]", `slot_${slot}_state`, PioneerDDJFLX4.grooveBankStateChanged);
+    }
+    PioneerDDJFLX4.grooveBlinkTimer = engine.beginTimer(125, function() {
+        PioneerDDJFLX4.grooveBlinkTick = (PioneerDDJFLX4.grooveBlinkTick + 1) & 0xff;
+        let hasCapturedSlot = false;
+        for (let slot = 0; slot < 8; slot++) {
+            if (Math.round(engine.getValue("[GrooveBank]", `slot_${slot}_state`)) === 2) {
+                hasCapturedSlot = true;
+                break;
+            }
+        }
+        const modeFallback = Math.round(engine.getValue("[DrumSwap]", "ai_stem_mode_display")) === 2;
+        const storageFallback = Math.round(engine.getValue("[DrumSwap]", "ai_stem_storage_display")) === 2;
+        for (let deck = 1; deck <= 2; deck++) {
+            const deckGroup = `[Channel${deck}]`;
+            const grooveGroup = `[Channel${deck}_groove]`;
+            const swapEnabled = engine.getValue(grooveGroup, "drum_swap_enabled") > 0.5;
+            const aiActive = engine.getValue(grooveGroup, "ai_stem_active") > 0.5;
+            const aiChunkReady = engine.getValue(grooveGroup, "ai_stem_chunk_ready") > 0.5;
+            const aiStatus = Math.round(engine.getValue(grooveGroup, "ai_stem_status"));
+            const diskCached = Math.round(engine.getValue(grooveGroup, "ai_stem_disk_cached"));
+
+            const needsGrooveBlink =
+                engine.getValue(grooveGroup, "drum_swap_armed") > 0.5 ||
+                engine.getValue(grooveGroup, "drum_capture_active") > 0.5 ||
+                (!swapEnabled && hasCapturedSlot);
+            if (needsGrooveBlink) {
+                PioneerDDJFLX4.updateGroovePadLights(deckGroup);
+            }
+            if (aiActive && !aiChunkReady) {
+                PioneerDDJFLX4.updateStemPadLights(deckGroup);
+            }
+            if (diskCached === 1 || aiStatus === 1 || modeFallback || storageFallback) {
+                PioneerDDJFLX4.updateAiUtilityPadLights(deckGroup);
+            }
+        }
+    });
 
     PioneerDDJFLX4.keepAliveTimer = engine.beginTimer(200, PioneerDDJFLX4.sendKeepAlive);
 
@@ -744,14 +826,18 @@ PioneerDDJFLX4.samplerPlayOutputCallbackFunction = function(value, group, _contr
 PioneerDDJFLX4.padModeKeyPressed = function(_channel, _control, value, _status, _group) {
     const deck = (_status === 0x90 ? PioneerDDJFLX4.lights.deck1 : PioneerDDJFLX4.lights.deck2);
 
+    const deckGroup = (_status === 0x90 ? "[Channel1]" : "[Channel2]");
     if (_control === 0x1B) {
         PioneerDDJFLX4.toggleLight(deck.hotcueMode, true);
     } else if (_control === 0x69) {
         PioneerDDJFLX4.toggleLight(deck.keyboardMode, true);
+        PioneerDDJFLX4.updateStemPadLights(deckGroup);
     } else if (_control === 0x1E) {
         PioneerDDJFLX4.toggleLight(deck.padFX1Mode, true);
+        PioneerDDJFLX4.updateGroovePadLights(deckGroup);
     } else if (_control === 0x6B) {
         PioneerDDJFLX4.toggleLight(deck.padFX2Mode, true);
+        PioneerDDJFLX4.updateAiUtilityPadLights(deckGroup);
     } else if (_control === 0x20) {
         PioneerDDJFLX4.toggleLight(deck.beatJumpMode, true);
     } else if (_control === 0x6D) {
@@ -833,7 +919,7 @@ PioneerDDJFLX4.quickJumpBack = function(_channel, _control, value, _status, grou
 };
 
 //
-// Stems mode
+// Stems mode (KEYBOARD: Pad 1-4 Mute / Shift Solo<->Un-Solo; Pad 5-8 QuickEffect Enable / Shift Next Preset)
 //
 
 PioneerDDJFLX4.stemMutePadPressed = function(_channel, control, value, _status, group) {
@@ -841,19 +927,17 @@ PioneerDDJFLX4.stemMutePadPressed = function(_channel, control, value, _status, 
         return;
     }
 
-    const stemCount = Math.min(engine.getValue(group, "stem_count"), 4);
+    const stemCount = Math.min(Math.round(engine.getValue(group, "stem_count")), 4);
+    const stemNum = control - PioneerDDJFLX4.stemMutePadsFirstControl + 1;
 
-    if (control - PioneerDDJFLX4.stemMutePadsFirstControl + 1 > stemCount) {
+    if (stemNum < 1 || stemNum > stemCount) {
         return;
     }
 
-    const stemGroup = `[${group.substring(1, group.length-1)}_Stem${control - PioneerDDJFLX4.stemMutePadsFirstControl + 1}]`;
-
-    if (engine.getValue(stemGroup, "mute")) {
-        engine.setValue(stemGroup, "mute", 0);
-    } else {
-        engine.setValue(stemGroup, "mute", 1);
-    }
+    const stemGroup = `[${group.substring(1, group.length - 1)}_Stem${stemNum}]`;
+    const isMuted = engine.getValue(stemGroup, "mute") > 0.5;
+    engine.setValue(stemGroup, "mute", isMuted ? 0 : 1);
+    PioneerDDJFLX4.updateStemPadLights(group);
 };
 
 PioneerDDJFLX4.stemMutePadShiftPressed = function(_channel, control, value, _status, group) {
@@ -861,21 +945,34 @@ PioneerDDJFLX4.stemMutePadShiftPressed = function(_channel, control, value, _sta
         return;
     }
 
-    const stemCount = Math.min(engine.getValue(group, "stem_count"), 4);
+    const stemCount = Math.min(Math.round(engine.getValue(group, "stem_count")), 4);
+    const targetStem = control - PioneerDDJFLX4.stemMutePadsFirstControl + 1;
 
-    if (control - PioneerDDJFLX4.stemMutePadsFirstControl + 1 > stemCount) {
+    if (targetStem < 1 || targetStem > stemCount) {
         return;
     }
 
-    for (let stemIdx=1; stemIdx<=stemCount; stemIdx++) {
-        const stemGroup = `[${group.substring(1, group.length-1)}_Stem${stemIdx}]`;
-
-        if (stemIdx + PioneerDDJFLX4.stemMutePadsFirstControl - 1 === control) {
-            engine.setValue(stemGroup, "mute", 0);
-        } else {
-            engine.setValue(stemGroup, "mute", 1);
+    // Smart Solo / Un-Solo toggle: if targetStem is already the ONLY unmuted stem,
+    // pressing Shift+Pad again unmutes all active stems to restore the full mix.
+    const prefix = group.substring(1, group.length - 1);
+    let alreadySoloed = true;
+    for (let stemIdx = 1; stemIdx <= stemCount; stemIdx++) {
+        const muted = engine.getValue(`[${prefix}_Stem${stemIdx}]`, "mute") > 0.5;
+        if (stemIdx === targetStem ? muted : !muted) {
+            alreadySoloed = false;
+            break;
         }
     }
+
+    for (let stemIdx = 1; stemIdx <= stemCount; stemIdx++) {
+        const stemGroup = `[${prefix}_Stem${stemIdx}]`;
+        if (alreadySoloed) {
+            engine.setValue(stemGroup, "mute", 0);
+        } else {
+            engine.setValue(stemGroup, "mute", stemIdx === targetStem ? 0 : 1);
+        }
+    }
+    PioneerDDJFLX4.updateStemPadLights(group);
 };
 
 PioneerDDJFLX4.stemFxPadPressed = function(_channel, control, value, _status, group) {
@@ -883,17 +980,17 @@ PioneerDDJFLX4.stemFxPadPressed = function(_channel, control, value, _status, gr
         return;
     }
 
-    if (control - PioneerDDJFLX4.stemFxPadsFirstControl + 1 > 4) {
+    const stemCount = Math.min(Math.round(engine.getValue(group, "stem_count")), 4);
+    const stemNum = control - PioneerDDJFLX4.stemFxPadsFirstControl + 1;
+
+    if (stemNum < 1 || stemNum > stemCount) {
         return;
     }
 
-    const stemGroup = `[QuickEffectRack1_[${group.substring(1, group.length-1)}_Stem${control - PioneerDDJFLX4.stemFxPadsFirstControl + 1}]]`;
-
-    if (engine.getValue(stemGroup, "enabled")) {
-        engine.setValue(stemGroup, "enabled", 0);
-    } else {
-        engine.setValue(stemGroup, "enabled", 1);
-    }
+    const stemGroup = `[QuickEffectRack1_[${group.substring(1, group.length - 1)}_Stem${stemNum}]]`;
+    const enabled = engine.getValue(stemGroup, "enabled") > 0.5;
+    engine.setValue(stemGroup, "enabled", enabled ? 0 : 1);
+    PioneerDDJFLX4.updateStemPadLights(group);
 };
 
 PioneerDDJFLX4.stemFxPadShiftPressed = function(_channel, control, value, _status, group) {
@@ -901,75 +998,99 @@ PioneerDDJFLX4.stemFxPadShiftPressed = function(_channel, control, value, _statu
         return;
     }
 
-    if (control - PioneerDDJFLX4.stemFxPadsFirstControl + 1 > 4) {
+    const stemCount = Math.min(Math.round(engine.getValue(group, "stem_count")), 4);
+    const stemNum = control - PioneerDDJFLX4.stemFxPadsFirstControl + 1;
+
+    if (stemNum < 1 || stemNum > stemCount) {
         return;
     }
 
-    const stemGroup = `[QuickEffectRack1_[${group.substring(1, group.length-1)}_Stem${control - PioneerDDJFLX4.stemFxPadsFirstControl + 1}]]`;
-
+    const stemGroup = `[QuickEffectRack1_[${group.substring(1, group.length - 1)}_Stem${stemNum}]]`;
     engine.setValue(stemGroup, "next_chain_preset", 1);
 };
 
-PioneerDDJFLX4.stemCountChanged = function(_value, group, _control) {
-
-    for (let stem=1; stem<=4; stem++) {
-        // Stem mute pads
+PioneerDDJFLX4.updateStemPadLights = function(deckGroup) {
+    const prefix = deckGroup.substring(1, deckGroup.length - 1);
+    for (let stem = 1; stem <= 4; stem++) {
         PioneerDDJFLX4.stemMuteChanged(
-            engine.getValue(`[${group.substring(1, group.length-1)}_Stem${stem}]`, "mute"),
-            `[${group.substring(1, group.length-1)}_Stem${stem}]`,
-            _control,
+            engine.getValue(`[${prefix}_Stem${stem}]`, "mute"),
+            `[${prefix}_Stem${stem}]`,
+            "mute",
         );
-
-        // Stem FX pads
         PioneerDDJFLX4.stemFxChanged(
-            engine.getValue(`[QuickEffectRack1_[${group.substring(1, group.length-1)}_Stem${stem}]]`, "enabled"),
-            `[QuickEffectRack1_[${group.substring(1, group.length-1)}_Stem${stem}]]`,
-            _control,
+            engine.getValue(`[QuickEffectRack1_[${prefix}_Stem${stem}]]`, "enabled"),
+            `[QuickEffectRack1_[${prefix}_Stem${stem}]]`,
+            "enabled",
         );
     }
+};
+
+PioneerDDJFLX4.stemCountChanged = function(_value, group, _control) {
+    PioneerDDJFLX4.updateStemPadLights(group);
+    PioneerDDJFLX4.updateGroovePadLights(group);
+    PioneerDDJFLX4.updateAiUtilityPadLights(group);
 };
 
 PioneerDDJFLX4.stemMuteChanged = function(value, group, _control) {
     const channelStem = group.match(/\[Channel(\d+)_Stem(\d+)\]/);
+    if (!channelStem) {
+        return;
+    }
     const deck = Number(channelStem[1]);
     const stem = Number(channelStem[2]);
     const channel = `[Channel${deck}]`;
+    const statuses = PioneerDDJFLX4.stemsPadsModesStatus[channel];
 
-    if (stem > 4) {
+    if (!statuses || stem > 4) {
         return;
     }
 
-    const stemCount = engine.getValue(channel, "stem_count");
+    const stemCount = Math.min(Math.round(engine.getValue(channel, "stem_count")), 4);
+    const grooveGroup = PioneerDDJFLX4.grooveGroupForDeck(channel);
+    const aiActive = engine.getValue(grooveGroup, "ai_stem_active") > 0.5;
+    const aiChunkReady = engine.getValue(grooveGroup, "ai_stem_chunk_ready") > 0.5;
+    const diskCached = Math.round(engine.getValue(grooveGroup, "ai_stem_disk_cached"));
+    const waitingAi = aiActive && !aiChunkReady && diskCached !== 2;
+    const tick = PioneerDDJFLX4.grooveBlinkTick;
+    const aiWaitBlinkOn = (tick % 8) === 0 || (tick % 8) === 2;
 
     let code = 0x00;
     if (stem <= stemCount && value <= 0.5) {
-        code = 0x7f;
+        code = waitingAi ? (aiWaitBlinkOn ? 0x7f : 0x00) : 0x7f;
     }
 
-    for (let i=0; i<PioneerDDJFLX4.stemsPadsModesStatus[channel].length; i++) {
+    for (let i = 0; i < statuses.length; i++) {
         midi.sendShortMsg(
-            PioneerDDJFLX4.stemsPadsModesStatus[channel][i],
-            PioneerDDJFLX4.stemMutePadsFirstControl + stem -1,
+            statuses[i],
+            PioneerDDJFLX4.stemMutePadsFirstControl + stem - 1,
             code,
         );
     }
+    PioneerDDJFLX4.updateAiUtilityPadLights(channel);
 };
 
 PioneerDDJFLX4.stemFxChanged = function(value, group, _control) {
     const channelStem = group.match(/\[QuickEffectRack1_\[Channel(\d+)_Stem(\d+)\]\]/);
+    if (!channelStem) {
+        return;
+    }
     const deck = Number(channelStem[1]);
     const stem = Number(channelStem[2]);
     const channel = `[Channel${deck}]`;
+    const statuses = PioneerDDJFLX4.stemsPadsModesStatus[channel];
 
-    if (stem > 4) {
+    if (!statuses || stem > 4) {
         return;
     }
 
-    for (let i=0; i<PioneerDDJFLX4.stemsPadsModesStatus[channel].length; i++) {
+    const stemCount = Math.min(Math.round(engine.getValue(channel, "stem_count")), 4);
+    const code = (stem <= stemCount && value > 0.5) ? 0x7f : 0x00;
+
+    for (let i = 0; i < statuses.length; i++) {
         midi.sendShortMsg(
-            PioneerDDJFLX4.stemsPadsModesStatus[channel][i],
-            PioneerDDJFLX4.stemFxPadsFirstControl + stem -1,
-            value <= 0.5 ? 0x00 : 0x7f,
+            statuses[i],
+            PioneerDDJFLX4.stemFxPadsFirstControl + stem - 1,
+            code,
         );
     }
 };
@@ -1105,6 +1226,370 @@ PioneerDDJFLX4.pitchPadShiftPressed = function(_channel, control, value, _status
 
 
 //
+// Drum Swap (PAD FX1 mode)
+//
+
+PioneerDDJFLX4.grooveGroupForDeck = function(group) {
+    return `[${group.substring(1, group.length - 1)}_groove]`;
+};
+
+PioneerDDJFLX4.grooveSelectOrToggleSlot = function(group, slotIndex) {
+    const grooveGroup = PioneerDDJFLX4.grooveGroupForDeck(group);
+    const currentSlot = Math.round(engine.getValue(grooveGroup, "drum_swap_slot"));
+    const enabled = engine.getValue(grooveGroup, "drum_swap_enabled") > 0.5;
+
+    if (enabled && currentSlot === slotIndex) {
+        engine.setValue(grooveGroup, "drum_swap_enabled", 0);
+    } else {
+        engine.setValue(grooveGroup, "drum_swap_slot", slotIndex);
+        engine.setValue(grooveGroup, "drum_capture_target_slot", slotIndex);
+        engine.setValue(grooveGroup, "drum_swap_enabled", 1);
+    }
+};
+
+PioneerDDJFLX4.groovePadPressed = function(_channel, control, value, _status, group) {
+    const pad = control - PioneerDDJFLX4.groovePadsFirstControl;
+    const grooveGroup = PioneerDDJFLX4.grooveGroupForDeck(group);
+    const held = PioneerDDJFLX4.grooveMomentaryHeld[group];
+    const pressed = value === 0x7f;
+
+    if (pad >= 0 && pad <= 3) {
+        if (pressed) {
+            PioneerDDJFLX4.grooveSelectOrToggleSlot(group, pad);
+        }
+    } else if (pad === 4) {
+        // Pad 5: Drum Capture trigger (tap)
+        if (pressed) {
+            engine.setValue(grooveGroup, "drum_capture_trigger", 1);
+        }
+    } else if (pad === 5) {
+        // Pad 6: Drum Roll (momentary hold)
+        if (pressed) {
+            if (held) {
+                held.roll = true;
+            }
+            engine.setValue(grooveGroup, "drum_roll_enabled", 1);
+        } else if (!held || held.roll) {
+            if (held) {
+                held.roll = false;
+            }
+            engine.setValue(grooveGroup, "drum_roll_enabled", 0);
+        }
+    } else if (pad === 6) {
+        // Pad 7: Drum Trans (momentary hold)
+        if (pressed) {
+            if (held) {
+                held.trans = true;
+            }
+            engine.setValue(grooveGroup, "drum_trans_enabled", 1);
+        } else if (!held || held.trans) {
+            if (held) {
+                held.trans = false;
+            }
+            engine.setValue(grooveGroup, "drum_trans_enabled", 0);
+        }
+    } else if (pad === 7) {
+        // Pad 8: Drum Release (momentary hold)
+        if (pressed) {
+            if (held) {
+                held.release = true;
+            }
+            engine.setValue(grooveGroup, "drum_release_enabled", 1);
+        } else if (!held || held.release) {
+            if (held) {
+                held.release = false;
+            }
+            engine.setValue(grooveGroup, "drum_release_enabled", 0);
+        }
+    }
+    PioneerDDJFLX4.updateGroovePadLights(group);
+};
+
+PioneerDDJFLX4.groovePadShiftPressed = function(_channel, control, value, _status, group) {
+    const pad = control - PioneerDDJFLX4.groovePadsFirstControl;
+    const grooveGroup = PioneerDDJFLX4.grooveGroupForDeck(group);
+    const held = PioneerDDJFLX4.grooveMomentaryHeld[group];
+    const pressed = value === 0x7f;
+
+    if (pad >= 0 && pad <= 3) {
+        if (pressed) {
+            PioneerDDJFLX4.grooveSelectOrToggleSlot(group, pad + 4);
+        }
+    } else if (pad === 4) {
+        // Shift + Pad 5: cycle drum_capture_bars (1 -> 2 -> 4 -> 1)
+        if (pressed) {
+            const bars = Math.round(engine.getValue(grooveGroup, "drum_capture_bars"));
+            const nextBars = bars < 2 ? 2 : (bars < 4 ? 4 : 1);
+            engine.setValue(grooveGroup, "drum_capture_bars", nextBars);
+        }
+    } else if (pad === 5) {
+        // Shift + Pad 6: Drum Roll latch toggle
+        if (pressed) {
+            if (held) {
+                held.roll = false;
+            }
+            const active = engine.getValue(grooveGroup, "drum_roll_enabled") > 0.5;
+            engine.setValue(grooveGroup, "drum_roll_enabled", active ? 0 : 1);
+        } else if (held && held.roll) {
+            held.roll = false;
+            engine.setValue(grooveGroup, "drum_roll_enabled", 0);
+        }
+    } else if (pad === 6) {
+        // Shift + Pad 7: Drum Trans latch toggle
+        if (pressed) {
+            if (held) {
+                held.trans = false;
+            }
+            const active = engine.getValue(grooveGroup, "drum_trans_enabled") > 0.5;
+            engine.setValue(grooveGroup, "drum_trans_enabled", active ? 0 : 1);
+        } else if (held && held.trans) {
+            held.trans = false;
+            engine.setValue(grooveGroup, "drum_trans_enabled", 0);
+        }
+    } else if (pad === 7) {
+        // Shift + Pad 8: cycle drum_release_mode (0 Echo -> 1 Brake -> 2 Backspin -> 0)
+        if (pressed) {
+            const mode = Math.round(engine.getValue(grooveGroup, "drum_release_mode"));
+            const nextMode = (mode + 1) % 3;
+            engine.setValue(grooveGroup, "drum_release_mode", nextMode);
+        } else if (held && held.release) {
+            held.release = false;
+            engine.setValue(grooveGroup, "drum_release_enabled", 0);
+        }
+    }
+    PioneerDDJFLX4.updateGroovePadLights(group);
+};
+
+PioneerDDJFLX4.grooveBankStateChanged = function(_value, _group, _control) {
+    PioneerDDJFLX4.updateGroovePadLights("[Channel1]");
+    PioneerDDJFLX4.updateGroovePadLights("[Channel2]");
+};
+
+PioneerDDJFLX4.aiGlobalStateChanged = function(_value, _group, _control) {
+    PioneerDDJFLX4.updateAiUtilityPadLights("[Channel1]");
+    PioneerDDJFLX4.updateAiUtilityPadLights("[Channel2]");
+};
+
+PioneerDDJFLX4.grooveStateChanged = function(_value, group, _control) {
+    const m = group.match(/\[Channel(\d+)_groove\]/);
+    if (!m) {
+        return;
+    }
+    const deckGroup = `[Channel${m[1]}]`;
+    PioneerDDJFLX4.updateGroovePadLights(deckGroup);
+    PioneerDDJFLX4.updateStemPadLights(deckGroup);
+    PioneerDDJFLX4.updateAiUtilityPadLights(deckGroup);
+};
+
+//
+// AI Stems & Cache Control (PAD FX2 mode, notes 0x50..0x57)
+//   Pad 1 (0x50): Toggle deck AI Stems On/Off
+//   Pad 2 (0x51): Toggle global 2S <-> 4S mode
+//   Pad 3 (0x52): Toggle global RAM <-> .STEM storage
+//   Pad 4 (0x53): Save permanent .stem.mp4 on-demand (LED: off=RAM, fast blink=SAV..., solid=DISK)
+//   Pad 5 (0x54): Clear unpinned RAM cache (CLR)
+//   Pad 6 (0x55): Unmute all active stems on deck
+//   Pad 7 (0x56): Swap rate mult down (Shift: reset 1x)
+//   Pad 8 (0x57): Swap rate mult up (Shift: reset 1x)
+//
+
+PioneerDDJFLX4.aiUtilityPadPressed = function(_channel, control, value, _status, group) {
+    if (value !== 0x7f) {
+        return;
+    }
+    const pad = control - PioneerDDJFLX4.aiUtilityPadsFirstControl;
+    const grooveGroup = PioneerDDJFLX4.grooveGroupForDeck(group);
+
+    if (pad === 0) {
+        const aiOn = engine.getValue(grooveGroup, "ai_stem_enabled") > 0.5;
+        engine.setValue(grooveGroup, "ai_stem_enabled", aiOn ? 0 : 1);
+    } else if (pad === 1) {
+        const is4s = engine.getValue("[DrumSwap]", "ai_stem_mode") > 0.5;
+        engine.setValue("[DrumSwap]", "ai_stem_mode", is4s ? 0 : 1);
+    } else if (pad === 2) {
+        const isDisk = engine.getValue("[DrumSwap]", "ai_stem_storage") > 0.5;
+        engine.setValue("[DrumSwap]", "ai_stem_storage", isDisk ? 0 : 1);
+    } else if (pad === 3) {
+        engine.setValue(grooveGroup, "ai_stem_save_permanent", 1);
+    } else if (pad === 4) {
+        engine.setValue("[DrumSwap]", "ai_cache_clear", 1);
+    } else if (pad === 5) {
+        const prefix = group.substring(1, group.length - 1);
+        for (let stem = 1; stem <= 4; stem++) {
+            engine.setValue(`[${prefix}_Stem${stem}]`, "mute", 0);
+        }
+    } else if (pad === 6 || pad === 7) {
+        const rates = [0.5, 1.0, 2.0];
+        const cur = engine.getValue(grooveGroup, "drum_swap_rate_mult");
+        let idx = 1;
+        if (cur < 0.75) {
+            idx = 0;
+        } else if (cur > 1.5) {
+            idx = 2;
+        }
+        const delta = (pad === 7) ? 1 : -1;
+        const nextIdx = Math.max(0, Math.min(2, idx + delta));
+        engine.setValue(grooveGroup, "drum_swap_rate_mult", rates[nextIdx]);
+    }
+    PioneerDDJFLX4.updateAiUtilityPadLights(group);
+};
+
+PioneerDDJFLX4.aiUtilityPadShiftPressed = function(_channel, control, value, _status, group) {
+    if (value !== 0x7f) {
+        return;
+    }
+    const pad = control - PioneerDDJFLX4.aiUtilityPadsFirstControl;
+    const grooveGroup = PioneerDDJFLX4.grooveGroupForDeck(group);
+
+    if (pad === 6 || pad === 7) {
+        engine.setValue(grooveGroup, "drum_swap_rate_mult", 1.0);
+        PioneerDDJFLX4.updateAiUtilityPadLights(group);
+        return;
+    }
+    // Fall through to primary action on Pads 1-6 so accidental Shift hold stays responsive.
+    PioneerDDJFLX4.aiUtilityPadPressed(_channel, control, value, _status, group);
+};
+
+PioneerDDJFLX4.updateAiUtilityPadLights = function(deckGroup) {
+    const statuses = PioneerDDJFLX4.groovePadsModesStatus[deckGroup];
+    if (!statuses) {
+        return;
+    }
+    const grooveGroup = PioneerDDJFLX4.grooveGroupForDeck(deckGroup);
+    const prefix = deckGroup.substring(1, deckGroup.length - 1);
+    const tick = PioneerDDJFLX4.grooveBlinkTick;
+    const fastBlinkOn = (tick % 2) === 0;
+    const slowBlinkOn = ((tick >> 1) % 2) === 0;
+
+    const aiEnabled = engine.getValue(grooveGroup, "ai_stem_enabled") > 0.5;
+    const aiStatus = Math.round(engine.getValue(grooveGroup, "ai_stem_status"));
+    const diskCached = Math.round(engine.getValue(grooveGroup, "ai_stem_disk_cached"));
+    const modeDisplay = Math.round(engine.getValue("[DrumSwap]", "ai_stem_mode_display"));
+    const storageDisplay = Math.round(engine.getValue("[DrumSwap]", "ai_stem_storage_display"));
+    const cacheMb = engine.getValue("[DrumSwap]", "ai_cache_mb");
+    const rateMult = engine.getValue(grooveGroup, "drum_swap_rate_mult");
+    const stemCount = Math.min(Math.round(engine.getValue(deckGroup, "stem_count")), 4);
+
+    let anyMuted = false;
+    for (let stem = 1; stem <= stemCount; stem++) {
+        if (engine.getValue(`[${prefix}_Stem${stem}]`, "mute") > 0.5) {
+            anyMuted = true;
+            break;
+        }
+    }
+
+    // Pad 1: AI Enabled (solid ON when ready/DISK, slow blink while separating, OFF when disabled)
+    let pad1Led = 0x00;
+    if (diskCached === 2 || (aiEnabled && aiStatus !== 5)) {
+        pad1Led = (aiStatus === 1) ? (slowBlinkOn ? 0x7f : 0x00) : 0x7f;
+    }
+    // Pad 2: 2S (OFF) / 4S (solid ON) / 4S* fallback (slow blink)
+    const pad2Led = (modeDisplay === 1) ? 0x7f : (modeDisplay === 2 ? (slowBlinkOn ? 0x7f : 0x00) : 0x00);
+    // Pad 3: RAM (OFF) / .STEM (solid ON) / .STM* fallback (slow blink)
+    const pad3Led = (storageDisplay === 1) ? 0x7f : (storageDisplay === 2 ? (slowBlinkOn ? 0x7f : 0x00) : 0x00);
+    // Pad 4: Save .stem.mp4 (0=OFF, 1=fast blink SAV..., 2=solid DISK)
+    const pad4Led = (diskCached === 2) ? 0x7f : (diskCached === 1 ? (fastBlinkOn ? 0x7f : 0x00) : 0x00);
+    // Pad 5: CLR RAM cache (lit when RAM cache > 0 MB)
+    const pad5Led = (cacheMb > 0.5) ? 0x7f : 0x00;
+    // Pad 6: Unmute all stems (lit when at least one active stem is muted)
+    const pad6Led = anyMuted ? 0x7f : 0x00;
+    // Pad 7/8: Swap rate mult indicators (0.5x / 2.0x)
+    const pad7Led = (rateMult < 0.75) ? 0x7f : 0x00;
+    const pad8Led = (rateMult > 1.5) ? 0x7f : 0x00;
+
+    const leds = [pad1Led, pad2Led, pad3Led, pad4Led, pad5Led, pad6Led, pad7Led, pad8Led];
+    for (let i = 0; i < 8; i++) {
+        midi.sendShortMsg(statuses[0], PioneerDDJFLX4.aiUtilityPadsFirstControl + i, leds[i]);
+        midi.sendShortMsg(statuses[1], PioneerDDJFLX4.aiUtilityPadsFirstControl + i, leds[i]);
+    }
+};
+
+PioneerDDJFLX4.updateGroovePadLights = function(deckGroup) {
+    const statuses = PioneerDDJFLX4.groovePadsModesStatus[deckGroup];
+    if (!statuses) {
+        return;
+    }
+    const grooveGroup = PioneerDDJFLX4.grooveGroupForDeck(deckGroup);
+    const enabled = engine.getValue(grooveGroup, "drum_swap_enabled") > 0.5;
+    const armed = engine.getValue(grooveGroup, "drum_swap_armed") > 0.5;
+    const slotLoaded = engine.getValue(grooveGroup, "drum_swap_slot_loaded") > 0.5;
+    const activeSlot = Math.round(engine.getValue(grooveGroup, "drum_swap_slot"));
+    const captureActive = engine.getValue(grooveGroup, "drum_capture_active") > 0.5;
+    const rollEnabled = engine.getValue(grooveGroup, "drum_roll_enabled") > 0.5;
+    const transEnabled = engine.getValue(grooveGroup, "drum_trans_enabled") > 0.5;
+    const releaseEnabled = engine.getValue(grooveGroup, "drum_release_enabled") > 0.5;
+
+    const aiActive = engine.getValue(grooveGroup, "ai_stem_active") > 0.5;
+    const nativeStem = engine.getValue(deckGroup, "stem_count") > 0.5 && !aiActive;
+    const aiChunkReady = engine.getValue(grooveGroup, "ai_stem_chunk_ready") > 0.5;
+    const waitingForAiChunk = armed && !nativeStem && !aiChunkReady;
+
+    const tick = PioneerDDJFLX4.grooveBlinkTick;
+    const fastBlinkOn = (tick % 2) === 0;
+    const slowBlinkOn = ((tick >> 1) % 2) === 0;
+    // Distinctive double-flash stutter (1-0-1-0-0-0-0-0 over 1 s) when waiting on AI chunk
+    const aiWaitBlinkOn = (tick % 8) === 0 || (tick % 8) === 2;
+    // Subtle heartbeat pulse (1 tick on / 7 off) for inactive captured loops & empty-slot arm
+    const heartbeatOn = (tick % 8) === 0;
+
+    let swapLed = 0x00;
+    if (enabled || armed) {
+        if (!armed) {
+            swapLed = 0x7f;
+        } else if (!slotLoaded) {
+            swapLed = heartbeatOn ? 0x7f : 0x00;
+        } else if (waitingForAiChunk) {
+            swapLed = aiWaitBlinkOn ? 0x7f : 0x00;
+        } else {
+            swapLed = slowBlinkOn ? 0x7f : 0x00;
+        }
+    }
+
+    // Pads 1-4: slots 0-3 (normal) and slots 4-7 (shift)
+    for (let i = 0; i < 4; i++) {
+        const normalState = Math.round(engine.getValue("[GrooveBank]", `slot_${i}_state`));
+        const shiftState = Math.round(engine.getValue("[GrooveBank]", `slot_${i + 4}_state`));
+
+        let normalLed = 0x00;
+        if (activeSlot === i && (enabled || armed)) {
+            normalLed = swapLed;
+        } else if (!enabled && !armed && normalState === 2) {
+            normalLed = heartbeatOn ? 0x7f : 0x00;
+        }
+
+        let shiftLed = 0x00;
+        if (activeSlot === i + 4 && (enabled || armed)) {
+            shiftLed = swapLed;
+        } else if (!enabled && !armed && shiftState === 2) {
+            shiftLed = heartbeatOn ? 0x7f : 0x00;
+        }
+
+        midi.sendShortMsg(statuses[0], PioneerDDJFLX4.groovePadsFirstControl + i, normalLed);
+        midi.sendShortMsg(statuses[1], PioneerDDJFLX4.groovePadsFirstControl + i, shiftLed);
+    }
+
+    // Pad 5: Drum Capture (fast blink while capturing)
+    const captureLed = captureActive ? (fastBlinkOn ? 0x7f : 0x00) : 0x00;
+    midi.sendShortMsg(statuses[0], PioneerDDJFLX4.groovePadsFirstControl + 4, captureLed);
+    midi.sendShortMsg(statuses[1], PioneerDDJFLX4.groovePadsFirstControl + 4, captureLed);
+
+    // Pad 6: Drum Roll
+    const rollLed = rollEnabled ? 0x7f : 0x00;
+    midi.sendShortMsg(statuses[0], PioneerDDJFLX4.groovePadsFirstControl + 5, rollLed);
+    midi.sendShortMsg(statuses[1], PioneerDDJFLX4.groovePadsFirstControl + 5, rollLed);
+
+    // Pad 7: Drum Trans
+    const transLed = transEnabled ? 0x7f : 0x00;
+    midi.sendShortMsg(statuses[0], PioneerDDJFLX4.groovePadsFirstControl + 6, transLed);
+    midi.sendShortMsg(statuses[1], PioneerDDJFLX4.groovePadsFirstControl + 6, transLed);
+
+    // Pad 8: Drum Release
+    const releaseLed = releaseEnabled ? 0x7f : 0x00;
+    midi.sendShortMsg(statuses[0], PioneerDDJFLX4.groovePadsFirstControl + 7, releaseLed);
+    midi.sendShortMsg(statuses[1], PioneerDDJFLX4.groovePadsFirstControl + 7, releaseLed);
+};
+
+//
 // Shutdown
 //
 
@@ -1128,6 +1613,25 @@ PioneerDDJFLX4.shutdown = function() {
         midi.sendShortMsg(0x99, 0x00 + i, 0x00);    // Deck 2 pads
         midi.sendShortMsg(0x9A, 0x00 + i, 0x00);    // Deck 2 pads with SHIFT
     }
+    // turn off all Drum Swap (PAD FX1), Stems (KEYBOARD), and AI Utility (PAD FX2) LEDs
+    for (i = 0; i <= 7; ++i) {
+        midi.sendShortMsg(0x97, 0x10 + i, 0x00);
+        midi.sendShortMsg(0x98, 0x10 + i, 0x00);
+        midi.sendShortMsg(0x99, 0x10 + i, 0x00);
+        midi.sendShortMsg(0x9A, 0x10 + i, 0x00);
+        midi.sendShortMsg(0x97, 0x40 + i, 0x00);
+        midi.sendShortMsg(0x98, 0x40 + i, 0x00);
+        midi.sendShortMsg(0x99, 0x40 + i, 0x00);
+        midi.sendShortMsg(0x9A, 0x40 + i, 0x00);
+        midi.sendShortMsg(0x97, 0x50 + i, 0x00);
+        midi.sendShortMsg(0x98, 0x50 + i, 0x00);
+        midi.sendShortMsg(0x99, 0x50 + i, 0x00);
+        midi.sendShortMsg(0x9A, 0x50 + i, 0x00);
+    }
+    if (PioneerDDJFLX4.grooveBlinkTimer) {
+        engine.stopTimer(PioneerDDJFLX4.grooveBlinkTimer);
+        PioneerDDJFLX4.grooveBlinkTimer = 0;
+    }
 
     // turn off loop in and out lights
     PioneerDDJFLX4.setLoopButtonLights(0x90, 0x00);
@@ -1142,5 +1646,8 @@ PioneerDDJFLX4.shutdown = function() {
     PioneerDDJFLX4.toggleLight(PioneerDDJFLX4.lights.shiftBeatFx, false);
 
     // stop the keepalive timer
-    engine.stopTimer(PioneerDDJFLX4.keepAliveTimer);
+    if (PioneerDDJFLX4.keepAliveTimer) {
+        engine.stopTimer(PioneerDDJFLX4.keepAliveTimer);
+        PioneerDDJFLX4.keepAliveTimer = 0;
+    }
 };

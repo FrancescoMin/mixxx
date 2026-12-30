@@ -298,7 +298,9 @@ void MixxxMainWindow::initialize() {
             m_pCoreServices->getVinylControlManager(),
             m_pCoreServices->getEffectsManager(),
             m_pCoreServices->getSettingsManager(),
-            m_pCoreServices->getLibrary());
+            m_pCoreServices->getLibrary(),
+            true,
+            m_pCoreServices->getPlayerManager());
     m_pPrefDlg->setWindowIcon(QIcon(MIXXX_ICON_PATH));
     m_pPrefDlg->setHidden(true);
     connect(m_pPrefDlg,
@@ -427,6 +429,12 @@ void MixxxMainWindow::initialize() {
             &PlayerManager::noVinylControlInputConfigured,
             this,
             &MixxxMainWindow::slotNoVinylControlInputConfigured);
+#ifdef __STEM__
+    connect(pPlayerManager.get(),
+            &PlayerManager::openGroovePreferencesRequested,
+            this,
+            &MixxxMainWindow::slotOpenGroovePreferences);
+#endif
 
     connect(&PlayerInfo::instance(),
             &PlayerInfo::currentPlayingTrackChanged,
@@ -1109,6 +1117,17 @@ void MixxxMainWindow::slotOptionsPreferences() {
     m_pPrefDlg->raise();
     m_pPrefDlg->activateWindow();
 }
+
+#ifdef __STEM__
+void MixxxMainWindow::slotOpenGroovePreferences() {
+    if (m_pPrefDlg) {
+        m_pPrefDlg->showGroovePage();
+        m_pPrefDlg->show();
+        m_pPrefDlg->raise();
+        m_pPrefDlg->activateWindow();
+    }
+}
+#endif
 
 void MixxxMainWindow::slotNoVinylControlInputConfigured() {
     if (m_noVinylInputDialog && m_noVinylInputDialog->isVisible()) {

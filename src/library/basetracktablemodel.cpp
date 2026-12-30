@@ -1,5 +1,9 @@
 #include "library/basetracktablemodel.h"
 
+#ifdef __STEM__
+#include "engine/groove/ai/permanentstemstore.h"
+#endif
+
 #include <QBuffer>
 #include <QGuiApplication>
 #include <QMimeData>
@@ -158,6 +162,22 @@ void BaseTrackTableModel::slotEmitDataChangedForDateColumns() {
     }
 }
 
+#ifdef __STEM__
+void BaseTrackTableModel::slotEmitDataChangedForFiletypeColumn() {
+    if (rowCount() <= 0) {
+        return;
+    }
+    const int col = fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_FILETYPE);
+    if (col < 0) {
+        return;
+    }
+    emit dataChanged(
+            index(0, col),
+            index(rowCount() - 1, col),
+            QVector<int>{Qt::DisplayRole, Qt::ToolTipRole});
+}
+#endif
+
 BaseTrackTableModel::BaseTrackTableModel(
         QObject* parent,
         TrackCollectionManager* pTrackCollectionManager,
@@ -190,6 +210,13 @@ BaseTrackTableModel::BaseTrackTableModel(
             &DateFormatChangedBroadcaster::dateFormatChanged,
             this,
             &BaseTrackTableModel::slotEmitDataChangedForDateColumns);
+#ifdef __STEM__
+    auto* stemCacheBroadcaster = StemCacheChangedBroadcaster::ensureInstance();
+    connect(stemCacheBroadcaster,
+            &StemCacheChangedBroadcaster::diskStemCacheChanged,
+            this,
+            &BaseTrackTableModel::slotEmitDataChangedForFiletypeColumn);
+#endif
 }
 
 void BaseTrackTableModel::initTableColumnsAndHeaderProperties(
@@ -368,7 +395,11 @@ bool BaseTrackTableModel::isColumnHiddenByDefault(
             column == fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_BITRATE) ||
             column == fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_CHANNELS) ||
             column == fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_COMPOSER) ||
+#ifndef __STEM__
+            // Keep Filetype visible by default when AI Stems are compiled in so
+            // the `MP3 · .STEM` permanent cache badge is immediately discoverable.
             column == fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_FILETYPE) ||
+#endif
             column == fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_GROUPING) ||
             column == fieldIndex(ColumnCache::COLUMN_TRACKLOCATIONSTABLE_LOCATION) ||
             column == fieldIndex(ColumnCache::COLUMN_LIBRARYTABLE_PLAYED) ||
@@ -841,6 +872,32 @@ QVariant BaseTrackTableModel::roleValue(
                     rawValue,
                     rawSiblingValue(
                             index, ColumnCache::COLUMN_LIBRARYTABLE_KEY_ID));
+#ifdef __STEM__
+        case ColumnCache::COLUMN_LIBRARYTABLE_FILETYPE: {
+            if ((role == Qt::DisplayRole || role == Qt::ToolTipRole) &&
+                    fieldIndex(ColumnCache::COLUMN_TRACKLOCATIONSTABLE_LOCATION) >= 0) {
+                if (auto* pStore =
+                                mixxx::groove::ai::PermanentStemStore::activeInstance()) {
+                    const QString loc =
+                            rawSiblingValue(
+                                    index,
+                                    ColumnCache::COLUMN_TRACKLOCATIONSTABLE_LOCATION)
+                                    .toString();
+                    if (pStore->hasCachedStemForLocationFast(loc)) {
+                        const QString baseType = rawValue.toString();
+                        if (role == Qt::ToolTipRole) {
+                            return tr("%1 — Cached AI .stem.mp4 ready (0 ms shadow-load)")
+                                    .arg(baseType);
+                        }
+                        return baseType.isEmpty()
+                                ? QStringLiteral(".STEM")
+                                : QStringLiteral("%1 · .STEM").arg(baseType);
+                    }
+                }
+            }
+            return rawValue;
+        }
+#endif
         case ColumnCache::COLUMN_LIBRARYTABLE_REPLAYGAIN: {
             if (rawValue.isNull()) {
                 return QVariant();

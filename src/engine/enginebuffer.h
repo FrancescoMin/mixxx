@@ -4,6 +4,7 @@
 
 #include <QAtomicInt>
 #include <QMutex>
+#include <atomic>
 #include <initializer_list>
 
 #include "audio/frame.h"
@@ -15,6 +16,7 @@
 #include "engine/slipmodestate.h"
 #include "engine/sync/syncable.h"
 #include "preferences/usersettings.h"
+#include "track/beats.h"
 #include "track/bpm.h"
 #include "track/track_decl.h"
 #include "util/types.h"
@@ -51,6 +53,14 @@ class EngineSync;
 class EngineWorkerScheduler;
 class VisualPlayPosition;
 class EngineMixer;
+
+#ifdef __STEM__
+namespace mixxx::groove::ai {
+class PermanentStemStore;
+class RamStemManager;
+class RamStemTrackBuffer;
+} // namespace mixxx::groove::ai
+#endif
 
 class EngineBuffer : public EngineObject {
      Q_OBJECT
@@ -163,6 +173,18 @@ class EngineBuffer : public EngineObject {
 
     double getRateRatio() const;
 
+    bool didPreviousBufferSeek() const {
+        return m_previousBufferSeek;
+    }
+
+    bool isQuantizeEnabled() const {
+        return m_quantize.toBool();
+    }
+
+    bool isPaused() const {
+        return m_speed_old == 0.0;
+    }
+
     void collectFeatures(GroupFeatureState* pGroupFeatures) const override;
 
     // For dependency injection of scalers.
@@ -236,6 +258,46 @@ class EngineBuffer : public EngineObject {
     mixxx::StemChannelSelection getStemMask() const {
         return m_stemMask;
     }
+
+    void setRamStemManager(mixxx::groove::ai::RamStemManager* pManager);
+    void setPermanentStemStore(mixxx::groove::ai::PermanentStemStore* pStore);
+    void setAiStemEnabled(bool enabled);
+
+    bool isShadowStemActive() const noexcept {
+        return m_shadowStemActive.load(std::memory_order_acquire);
+    }
+
+    int loadedTrackSampleRate() const;
+    SINT loadedTrackTotalFrames() const;
+
+    /// Live switch between 2S (4-ch) and 4S (8-ch) on an already-loaded stereo
+    /// track when `[DrumSwap],ai_stem_mode` changes. Returns true if the
+    /// active virtual AI stem mode/pair count changed.
+    bool refreshAiStemMode();
+
+    /// Audio-thread safe process variant that verifies `m_channelCount` matches
+    /// `expectedChannelCount` under `m_pause.tryLock()`, preventing any transient
+    /// 4-ch <-> 8-ch frame-size mismatch during a live `2S <-> 4S` switch.
+    void processForChannelCount(
+            CSAMPLE* pOut,
+            const std::size_t bufferSize,
+            mixxx::audio::ChannelCount expectedChannelCount);
+
+    bool isAiStemActive() const noexcept {
+        return m_aiStemPairCount.load(std::memory_order_acquire) > 0;
+    }
+
+    bool isAiTwoStemActive() const noexcept {
+        return m_aiStemPairCount.load(std::memory_order_acquire) == 2;
+    }
+
+    int aiStemPairCount() const noexcept {
+        return m_aiStemPairCount.load(std::memory_order_acquire);
+    }
+
+    mixxx::groove::ai::RamStemTrackBuffer* getAiStemBuffer() const noexcept {
+        return m_pAiStemBuffer.load(std::memory_order_acquire);
+    }
 #else
     void loadTrack(TrackPointer pTrack,
             bool play,
@@ -265,6 +327,7 @@ class EngineBuffer : public EngineObject {
 
   signals:
     void trackLoaded(TrackPointer pNewTrack, TrackPointer pOldTrack);
+    void trackBeatsUpdated(mixxx::BeatsPointer pBeats);
     void trackLoadFailed(TrackPointer pTrack, const QString& reason);
     void noVinylControlInputConfigured();
 
@@ -517,6 +580,11 @@ class EngineBuffer : public EngineObject {
 
 #ifdef __STEM__
     mixxx::StemChannelSelection m_stemMask;
+    mixxx::groove::ai::RamStemManager* m_pRamStemManager;
+    std::atomic<mixxx::groove::ai::RamStemTrackBuffer*> m_pAiStemBuffer;
+    std::atomic<bool> m_aiStemEnabled;
+    std::atomic<int> m_aiStemPairCount;
+    std::atomic<bool> m_shadowStemActive;
 #endif
 };
 

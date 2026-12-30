@@ -1,0 +1,55 @@
+<!--
+  Compact Drum Swap slot selector button (slots 1..8).
+  - Outer WidgetGroup highlight reflects [GrooveBank],slot_<SlotIdx>_state (0=empty, 1=preset, 2=captured).
+  - Left-click selects [ChannelN_groove],drum_swap_slot = <SlotIdx>.
+  - Right-click sets [ChannelN_groove],drum_capture_target_slot = <SlotIdx> (shown as crimson bottom bar via highlight).
+  - Supports Drag & Drop of audio files (WAV/FLAC/OGG/MP3) and live dynamic Name/BPM tooltip via <GrooveSlotButton>.
+-->
+<Template>
+  <WidgetGroup>
+    <ObjectName>GrooveSlotBox</ObjectName>
+    <Layout>horizontal</Layout>
+    <Size>18f,20f</Size>
+    <Children>
+      <GrooveSlotButton>
+        <TooltipId>groove_slot_button</TooltipId>
+        <ObjectName>GrooveSlotBtn</ObjectName>
+        <SlotIdx><Variable name="SlotIdx"/></SlotIdx>
+        <Size>16f,18f</Size>
+        <NumberStates>2</NumberStates>
+        <State>
+          <Number>0</Number>
+          <Text><Variable name="SlotLabel"/></Text>
+          <Alignment>center</Alignment>
+        </State>
+        <State>
+          <Number>1</Number>
+          <Text><Variable name="SlotLabel"/></Text>
+          <Alignment>center</Alignment>
+        </State>
+        <Connection>
+          <ConfigKey><Variable name="GrooveGroup"/>,drum_swap_slot</ConfigKey>
+          <Transform><IsEqual><Variable name="SlotIdx"/></IsEqual></Transform>
+          <EmitOnDownPress>true</EmitOnDownPress>
+          <ButtonState>LeftButton</ButtonState>
+        </Connection>
+        <Connection>
+          <ConfigKey><Variable name="GrooveGroup"/>,drum_capture_target_slot</ConfigKey>
+          <Transform><IsEqual><Variable name="SlotIdx"/></IsEqual></Transform>
+          <EmitOnDownPress>true</EmitOnDownPress>
+          <ButtonState>RightButton</ButtonState>
+          <ConnectValueToWidget>false</ConnectValueToWidget>
+        </Connection>
+        <Connection>
+          <ConfigKey><Variable name="GrooveGroup"/>,drum_capture_target_slot</ConfigKey>
+          <Transform><IsEqual><Variable name="SlotIdx"/></IsEqual></Transform>
+          <BindProperty>highlight</BindProperty>
+        </Connection>
+      </GrooveSlotButton>
+    </Children>
+    <Connection>
+      <ConfigKey>[GrooveBank],slot_<Variable name="SlotIdx"/>_state</ConfigKey>
+      <BindProperty>highlight</BindProperty>
+    </Connection>
+  </WidgetGroup>
+</Template>

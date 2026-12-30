@@ -81,6 +81,9 @@
 #include "widget/wstarrating.h"
 #include "widget/wstatuslight.h"
 #ifdef __STEM__
+#include "widget/wgroovebatchpill.h"
+#include "widget/wgrooveslotbutton.h"
+#include "widget/wgrooveslotlabel.h"
 #include "widget/wstemlabel.h"
 #endif
 #include "widget/wtime.h"
@@ -596,6 +599,18 @@ QList<QWidget*> LegacySkinParser::parseNode(const QDomElement& node) {
 #ifdef __STEM__
         result = wrapWidget(parseStemLabelWidget(node));
 #endif
+    } else if (nodeName == "GrooveSlotLabel") {
+#ifdef __STEM__
+        result = wrapWidget(parseGrooveSlotLabelWidget(node));
+#endif
+    } else if (nodeName == "GrooveSlotButton") {
+#ifdef __STEM__
+        result = wrapWidget(parseGrooveSlotButtonWidget(node));
+#endif
+    } else if (nodeName == "GrooveBatchPill") {
+#ifdef __STEM__
+        result = wrapWidget(parseGrooveBatchPillWidget(node));
+#endif
     } else if (nodeName == "Knob") {
         result = wrapWidget(parseStandardWidget<WKnob>(node));
     } else if (nodeName == "KnobComposed") {
@@ -1041,6 +1056,34 @@ QWidget* LegacySkinParser::parseStemLabelWidget(const QDomElement& element) {
     }
 
     return pLabel;
+}
+
+QWidget* LegacySkinParser::parseGrooveSlotLabelWidget(const QDomElement& element) {
+    auto* pLabel = new WGrooveSlotLabel(m_pParent, m_pPlayerManager);
+    setupLabelWidget(element, pLabel);
+    return pLabel;
+}
+
+QWidget* LegacySkinParser::parseGrooveSlotButtonWidget(const QDomElement& element) {
+    auto* pBtn = new WGrooveSlotButton(m_pParent, m_pPlayerManager);
+    commonWidgetSetup(element, pBtn);
+    pBtn->setup(element, *m_pContext);
+    pBtn->installEventFilter(m_pKeyboard);
+    pBtn->installEventFilter(
+            m_pControllerManager->getControllerLearningEventFilter());
+    pBtn->Init();
+    return pBtn;
+}
+
+QWidget* LegacySkinParser::parseGrooveBatchPillWidget(const QDomElement& element) {
+    auto* pPill = new WGrooveBatchPill(m_pParent, m_pPlayerManager);
+    commonWidgetSetup(element, pPill);
+    pPill->setup(element, *m_pContext);
+    pPill->installEventFilter(m_pKeyboard);
+    pPill->installEventFilter(
+            m_pControllerManager->getControllerLearningEventFilter());
+    pPill->Init();
+    return pPill;
 }
 #endif
 

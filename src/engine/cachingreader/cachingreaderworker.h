@@ -2,6 +2,7 @@
 
 #include <QMutex>
 #include <QString>
+#include <atomic>
 
 #include "audio/frame.h"
 #include "audio/types.h"
@@ -9,6 +10,12 @@
 #include "engine/engineworker.h"
 #include "sources/audiosource.h"
 #include "track/track_decl.h"
+
+#ifdef __STEM__
+namespace mixxx::groove::ai {
+class PermanentStemStore;
+} // namespace mixxx::groove::ai
+#endif
 
 template<class DataType>
 class FIFO;
@@ -106,6 +113,14 @@ class CachingReaderWorker : public EngineWorker {
     // Request to load a new track. wake() must be called afterwards.
 #ifdef __STEM__
     void newTrack(TrackPointer pTrack, mixxx::StemChannelSelection stemMask);
+
+    void setPermanentStemStore(mixxx::groove::ai::PermanentStemStore* pStore) noexcept {
+        m_pPermanentStemStore.store(pStore, std::memory_order_release);
+    }
+
+    bool isShadowStemLoaded() const noexcept {
+        return m_shadowStemLoaded.load(std::memory_order_acquire);
+    }
 #else
     void newTrack(TrackPointer pTrack);
 #endif
@@ -184,6 +199,11 @@ class CachingReaderWorker : public EngineWorker {
 
     // The maximum number of channel that this reader can support
     mixxx::audio::ChannelCount m_maxSupportedChannel;
+
+#ifdef __STEM__
+    std::atomic<mixxx::groove::ai::PermanentStemStore*> m_pPermanentStemStore{nullptr};
+    std::atomic<bool> m_shadowStemLoaded{false};
+#endif
 
     QAtomicInt m_stop;
 };

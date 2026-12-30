@@ -53,6 +53,7 @@
               </WidgetGroup><!-- DeckRows234 -->
 
               <Template src="skins:LateNight/decks/row_5_transportLoopJump.xml" />
+              <Template src="skins:LateNight/decks/groove_controls.xml" />
 
             </Children>
           </WidgetGroup><!-- DeckRows12345 -->

@@ -707,6 +707,51 @@ Select from different types of displays for the waveform, which differ primarily
       </widget>
      </item>
 
+     <item row="16" column="0">
+      <widget class="QLabel" name="beatGridBarMarkersLabel">
+       <property name="text">
+        <string>4/4 bar markers</string>
+       </property>
+       <property name="alignment">
+        <set>Qt::AlignLeading|Qt::AlignLeft|Qt::AlignVCenter</set>
+       </property>
+      </widget>
+     </item>
+     <item row="16" column="1" colspan="4">
+      <layout class="QHBoxLayout" name="beatGridBarMarkersLayout">
+       <item>
+        <widget class="QCheckBox" name="beatGridHighlightDownbeatsCheckBox">
+         <property name="toolTip">
+          <string>Highlight beat 1 (downbeat) of every 4/4 bar in red on the waveform.</string>
+         </property>
+         <property name="text">
+          <string>Highlight downbeats (beat 1)</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QCheckBox" name="beatGridShowBarNumbersCheckBox">
+         <property name="toolTip">
+          <string>Display 4/4 bar numbers at downbeat markers on the waveform.</string>
+         </property>
+         <property name="text">
+          <string>Show bar numbers</string>
+         </property>
+        </widget>
+       </item>
+       <item>
+        <widget class="QCheckBox" name="hotcueBarDistancesCheckBox">
+         <property name="toolTip">
+          <string>Display bars.beats distance to/from hotcues next to the playhead and on hotcue buttons.</string>
+         </property>
+         <property name="text">
+          <string>Hotcue bars.beats distance</string>
+         </property>
+        </widget>
+       </item>
+      </layout>
+     </item>
+
     </layout>
    </widget>
   </item><!-- waveform groupbox -->

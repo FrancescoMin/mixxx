@@ -187,6 +187,11 @@ class WaveformWidgetFactory : public QObject,
     static constexpr int kUntilMarkTextPointSizeDefault = 24;
     static constexpr int kUntilMarkTextHeightLimitDefaultIndex = 0; // 1/3 of viewer
 
+    // Defaults of the 4/4 downbeat / bar number waveform options.
+    static constexpr bool kBeatGridHighlightDownbeatsDefault = true;
+    static constexpr bool kBeatGridShowBarNumbersDefault = false;
+    static constexpr bool kHotcueBarDistancesDefault = true;
+
     // Defaults of the stem waveform options.
     static constexpr bool kStemReorderOnChangeDefault = true;
     static constexpr double kStemOpacityDefault = 0.75;
@@ -256,6 +261,21 @@ class WaveformWidgetFactory : public QObject,
 
     void setDisplayBeatGridAlpha(int alpha);
     int getBeatGridAlpha() const { return m_beatGridAlpha; }
+
+    void setBeatGridHighlightDownbeats(bool value);
+    bool getBeatGridHighlightDownbeats() const {
+        return m_beatGridHighlightDownbeats;
+    }
+
+    void setBeatGridShowBarNumbers(bool value);
+    bool getBeatGridShowBarNumbers() const {
+        return m_beatGridShowBarNumbers;
+    }
+
+    void setHotcueBarDistances(bool value);
+    bool getHotcueBarDistances() const {
+        return m_hotcueBarDistances;
+    }
 
     void setVisualGain(BandIndex index, double gain);
     double getVisualGain(BandIndex index) const;
@@ -408,6 +428,9 @@ class WaveformWidgetFactory : public QObject,
     QString m_openGLVersion;
     bool m_openGLShaderAvailable;
     int m_beatGridAlpha;
+    bool m_beatGridHighlightDownbeats;
+    bool m_beatGridShowBarNumbers;
+    bool m_hotcueBarDistances;
 
     VSyncThread* m_pVsyncThread;
     GuiTick* m_pGuiTick;  // not owned

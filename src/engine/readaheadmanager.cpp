@@ -1,10 +1,16 @@
 #include "engine/readaheadmanager.h"
 
+#include <algorithm>
+
 #include "audio/frame.h"
 #include "engine/cachingreader/cachingreader.h"
 #include "engine/controls/cuecontrol.h"
 #include "engine/controls/loopingcontrol.h"
 #include "engine/controls/ratecontrol.h"
+#ifdef __STEM__
+#include "engine/groove/ai/ramstemmanager.h"
+#include "engine/groove/ai/ramstemtrackbuffer.h"
+#endif
 #include "util/defs.h"
 #include "util/sample.h"
 
@@ -15,6 +21,14 @@ ReadAheadManager::ReadAheadManager()
           m_currentPosition(0),
           m_pReader(nullptr),
           m_pCrossFadeBuffer(SampleUtil::alloc(MAX_BUFFER_LEN)),
+#ifdef __STEM__
+          m_pAiStereoReadBuffer(SampleUtil::alloc(MAX_BUFFER_LEN)),
+          m_pAiStemManager(nullptr),
+          m_pAiStemBuffer(nullptr),
+          m_aiStemEnabled(true),
+          m_aiTrackSampleRate(44100),
+          m_aiMixAlpha(0.0f),
+#endif
           m_cacheMissCount(0),
           m_cacheMissExpected(false) {
     // For testing only: ReadAheadManagerMock
@@ -29,6 +43,14 @@ ReadAheadManager::ReadAheadManager(CachingReader* pReader,
           m_currentPosition(0),
           m_pReader(pReader),
           m_pCrossFadeBuffer(SampleUtil::alloc(MAX_BUFFER_LEN)),
+#ifdef __STEM__
+          m_pAiStereoReadBuffer(SampleUtil::alloc(MAX_BUFFER_LEN)),
+          m_pAiStemManager(nullptr),
+          m_pAiStemBuffer(nullptr),
+          m_aiStemEnabled(true),
+          m_aiTrackSampleRate(44100),
+          m_aiMixAlpha(0.0f),
+#endif
           m_cacheMissCount(0),
           m_cacheMissExpected(false) {
     DEBUG_ASSERT(m_pLoopingControl != nullptr);
@@ -38,7 +60,281 @@ ReadAheadManager::ReadAheadManager(CachingReader* pReader,
 
 ReadAheadManager::~ReadAheadManager() {
     SampleUtil::free(m_pCrossFadeBuffer);
+#ifdef __STEM__
+    SampleUtil::free(m_pAiStereoReadBuffer);
+#endif
 }
+
+#ifdef __STEM__
+void ReadAheadManager::setAiStemBuffer(
+        mixxx::groove::ai::RamStemManager* pManager,
+        const mixxx::groove::ai::RamStemTrackBuffer* pBuffer,
+        int trackSampleRate) {
+    m_pAiStemManager = pManager;
+    m_pAiStemBuffer = pBuffer;
+    m_aiTrackSampleRate = (trackSampleRate > 0) ? trackSampleRate : 44100;
+    m_aiMixAlpha = 0.0f;
+}
+
+CachingReader::ReadResult ReadAheadManager::readSamplesFromReader(
+        SINT startSample,
+        SINT numSamples,
+        bool inReverse,
+        CSAMPLE* pOutput,
+        mixxx::audio::ChannelCount channelCount,
+        bool updateAlpha) {
+    const int virtualChannels = static_cast<int>(channelCount);
+    if ((virtualChannels != 4 && virtualChannels != 8) || m_pAiStemBuffer == nullptr) {
+        return m_pReader->read(startSample, numSamples, inReverse, pOutput, channelCount);
+    }
+
+    if (numSamples <= 0) {
+        return CachingReader::ReadResult::AVAILABLE;
+    }
+
+    const SINT totalFrames = numSamples / virtualChannels;
+    const SINT startFrame = startSample / virtualChannels;
+    const SINT maxSliceFrames = MAX_BUFFER_LEN / 2;
+
+    const bool aiEnabled = m_aiStemEnabled.load(std::memory_order_acquire);
+    const float alphaStep = 1.0f /
+            std::max(1.0f, 0.010f * static_cast<float>(m_aiTrackSampleRate));
+    float alpha = m_aiMixAlpha;
+
+    if (m_pAiStemManager != nullptr) {
+        m_pAiStemManager->enterAudioRead();
+    }
+
+    auto overallResult = CachingReader::ReadResult::AVAILABLE;
+    SINT framesDone = 0;
+    while (framesDone < totalFrames) {
+        const SINT sliceFrames = std::min<SINT>(maxSliceFrames, totalFrames - framesDone);
+        const SINT sliceStartFrame = inReverse
+                ? (startFrame - framesDone)
+                : (startFrame + framesDone);
+
+        const auto readRes = m_pReader->read(
+                sliceStartFrame * 2,
+                sliceFrames * 2,
+                inReverse,
+                m_pAiStereoReadBuffer,
+                mixxx::audio::ChannelCount::stereo());
+        if (readRes == CachingReader::ReadResult::UNAVAILABLE) {
+            if (framesDone == 0) {
+                overallResult = CachingReader::ReadResult::UNAVAILABLE;
+                break;
+            }
+            SampleUtil::clear(
+                    pOutput + framesDone * virtualChannels,
+                    (totalFrames - framesDone) * virtualChannels);
+            overallResult = CachingReader::ReadResult::PARTIALLY_AVAILABLE;
+            break;
+        }
+        if (readRes == CachingReader::ReadResult::PARTIALLY_AVAILABLE) {
+            overallResult = CachingReader::ReadResult::PARTIALLY_AVAILABLE;
+        }
+
+        CSAMPLE* pOutSlice = pOutput + framesDone * virtualChannels;
+        const int chPerFrame = m_pAiStemBuffer->channelsPerFrame();
+        const bool modeSupports8ch =
+                (m_pAiStemBuffer->mode() == mixxx::groove::ai::AiStemMode::FourStem) &&
+                (chPerFrame == 6);
+        constexpr float kInvInt16 = mixxx::groove::ai::RamStemTrackBuffer::kInt16InvScale;
+        const SINT bufTotalFrames = m_pAiStemBuffer->totalFrames();
+
+        // Process slice in contiguous per-chunk spans (1 span >99% of callbacks,
+        // at most 2 across a ~7.8s chunk boundary) so integer division and atomic
+        // acquire happen once per span instead of once per audio frame (S3).
+        SINT i = 0;
+        while (i < sliceFrames) {
+            const SINT firstSrcFrame = inReverse
+                    ? (sliceStartFrame - 1 - i)
+                    : (sliceStartFrame + i);
+            const SINT remaining = sliceFrames - i;
+            const SINT cIdx = m_pAiStemBuffer->chunkIndexForFrame(firstSrcFrame);
+            SINT chunkStart = 0;
+            SINT chunkEnd = 0;
+            const int16_t* pChunk = nullptr;
+            SINT spanLen = remaining;
+
+            if (cIdx >= 0) {
+                m_pAiStemBuffer->chunkFrameRange(cIdx, &chunkStart, &chunkEnd);
+                const SINT maxInChunk = inReverse
+                        ? (firstSrcFrame - chunkStart + 1)
+                        : (chunkEnd - firstSrcFrame);
+                spanLen = std::min<SINT>(remaining, std::max<SINT>(1, maxInChunk));
+                pChunk = m_pAiStemBuffer->chunkDataIfReady(cIdx);
+            } else if (!inReverse && firstSrcFrame < 0) {
+                spanLen = std::min<SINT>(remaining, -firstSrcFrame);
+            } else if (inReverse && firstSrcFrame >= bufTotalFrames && bufTotalFrames > 0) {
+                spanLen = std::min<SINT>(remaining, firstSrcFrame - bufTotalFrames + 1);
+            }
+
+            const bool hasData = (pChunk != nullptr) &&
+                    (virtualChannels == 4 || modeSupports8ch);
+            const CSAMPLE* pMix = m_pAiStereoReadBuffer + i * 2;
+            CSAMPLE* pOut = pOutSlice + i * virtualChannels;
+
+            if (virtualChannels == 4) {
+                if (hasData && aiEnabled && alpha >= 1.0f) {
+                    // Steady-state 2S active fast path (zero branches, zero divisions, SIMD-friendly).
+                    // Index via signed offset so reverse spans reaching chunkStart never form pChunk - stride (UB).
+                    const std::ptrdiff_t baseIdx =
+                            static_cast<std::ptrdiff_t>(firstSrcFrame - chunkStart) *
+                            static_cast<std::ptrdiff_t>(chPerFrame);
+                    const std::ptrdiff_t srcStep = inReverse
+                            ? -static_cast<std::ptrdiff_t>(chPerFrame)
+                            : static_cast<std::ptrdiff_t>(chPerFrame);
+                    for (SINT k = 0; k < spanLen; ++k) {
+                        const int16_t* pSrc = pChunk + baseIdx + static_cast<std::ptrdiff_t>(k) * srcStep;
+                        const CSAMPLE mixL = pMix[k * 2];
+                        const CSAMPLE mixR = pMix[k * 2 + 1];
+                        const CSAMPLE drumsL = static_cast<float>(pSrc[0]) * kInvInt16;
+                        const CSAMPLE drumsR = static_cast<float>(pSrc[1]) * kInvInt16;
+                        pOut[k * 4 + 0] = drumsL;
+                        pOut[k * 4 + 1] = drumsR;
+                        pOut[k * 4 + 2] = mixL - drumsL;
+                        pOut[k * 4 + 3] = mixR - drumsR;
+                    }
+                } else if ((!hasData || !aiEnabled) && alpha <= 0.0f) {
+                    // Steady-state bypass fast path: Drums = 0, Residual = Mix.
+                    for (SINT k = 0; k < spanLen; ++k) {
+                        pOut[k * 4 + 0] = 0.0f;
+                        pOut[k * 4 + 1] = 0.0f;
+                        pOut[k * 4 + 2] = pMix[k * 2];
+                        pOut[k * 4 + 3] = pMix[k * 2 + 1];
+                    }
+                } else {
+                    // 10 ms linear crossfade ramp (or non-updating partial alpha).
+                    const bool wantActive = aiEnabled && hasData;
+                    const std::ptrdiff_t baseIdx = hasData
+                            ? (static_cast<std::ptrdiff_t>(firstSrcFrame - chunkStart) *
+                                      static_cast<std::ptrdiff_t>(chPerFrame))
+                            : 0;
+                    const std::ptrdiff_t srcStep = inReverse
+                            ? -static_cast<std::ptrdiff_t>(chPerFrame)
+                            : static_cast<std::ptrdiff_t>(chPerFrame);
+                    for (SINT k = 0; k < spanLen; ++k) {
+                        const CSAMPLE mixL = pMix[k * 2];
+                        const CSAMPLE mixR = pMix[k * 2 + 1];
+                        if (updateAlpha) {
+                            alpha = wantActive
+                                    ? std::min(1.0f, alpha + alphaStep)
+                                    : std::max(0.0f, alpha - alphaStep);
+                        }
+                        CSAMPLE drumsL = 0.0f;
+                        CSAMPLE drumsR = 0.0f;
+                        if (hasData) {
+                            const int16_t* pSrc =
+                                    pChunk + baseIdx + static_cast<std::ptrdiff_t>(k) * srcStep;
+                            const float scale = alpha * kInvInt16;
+                            drumsL = scale * static_cast<float>(pSrc[0]);
+                            drumsR = scale * static_cast<float>(pSrc[1]);
+                        }
+                        pOut[k * 4 + 0] = drumsL;
+                        pOut[k * 4 + 1] = drumsR;
+                        pOut[k * 4 + 2] = mixL - drumsL;
+                        pOut[k * 4 + 3] = mixR - drumsR;
+                    }
+                }
+            } else {
+                // Virtual 8-channel 4-stem stream: [Drums, Bass, Other, Vocals].
+                if (hasData && aiEnabled && alpha >= 1.0f) {
+                    // Steady-state 4S active fast path (zero branches, zero divisions, SIMD-friendly).
+                    const std::ptrdiff_t baseIdx =
+                            static_cast<std::ptrdiff_t>(firstSrcFrame - chunkStart) * 6;
+                    const std::ptrdiff_t srcStep = inReverse ? -6 : 6;
+                    for (SINT k = 0; k < spanLen; ++k) {
+                        const int16_t* pSrc = pChunk + baseIdx + static_cast<std::ptrdiff_t>(k) * srcStep;
+                        const CSAMPLE mixL = pMix[k * 2];
+                        const CSAMPLE mixR = pMix[k * 2 + 1];
+                        const CSAMPLE dL = static_cast<float>(pSrc[0]) * kInvInt16;
+                        const CSAMPLE dR = static_cast<float>(pSrc[1]) * kInvInt16;
+                        const CSAMPLE bL = static_cast<float>(pSrc[2]) * kInvInt16;
+                        const CSAMPLE bR = static_cast<float>(pSrc[3]) * kInvInt16;
+                        const CSAMPLE vL = static_cast<float>(pSrc[4]) * kInvInt16;
+                        const CSAMPLE vR = static_cast<float>(pSrc[5]) * kInvInt16;
+                        pOut[k * 8 + 0] = dL;
+                        pOut[k * 8 + 1] = dR;
+                        pOut[k * 8 + 2] = bL;
+                        pOut[k * 8 + 3] = bR;
+                        pOut[k * 8 + 4] = mixL - (dL + bL + vL);
+                        pOut[k * 8 + 5] = mixR - (dR + bR + vR);
+                        pOut[k * 8 + 6] = vL;
+                        pOut[k * 8 + 7] = vR;
+                    }
+                } else if ((!hasData || !aiEnabled) && alpha <= 0.0f) {
+                    // Steady-state 4S bypass fast path: Other = Mix, D/B/V = 0.
+                    for (SINT k = 0; k < spanLen; ++k) {
+                        pOut[k * 8 + 0] = 0.0f;
+                        pOut[k * 8 + 1] = 0.0f;
+                        pOut[k * 8 + 2] = 0.0f;
+                        pOut[k * 8 + 3] = 0.0f;
+                        pOut[k * 8 + 4] = pMix[k * 2];
+                        pOut[k * 8 + 5] = pMix[k * 2 + 1];
+                        pOut[k * 8 + 6] = 0.0f;
+                        pOut[k * 8 + 7] = 0.0f;
+                    }
+                } else {
+                    const bool wantActive = aiEnabled && hasData;
+                    const std::ptrdiff_t baseIdx = hasData
+                            ? (static_cast<std::ptrdiff_t>(firstSrcFrame - chunkStart) * 6)
+                            : 0;
+                    const std::ptrdiff_t srcStep = inReverse ? -6 : 6;
+                    for (SINT k = 0; k < spanLen; ++k) {
+                        const CSAMPLE mixL = pMix[k * 2];
+                        const CSAMPLE mixR = pMix[k * 2 + 1];
+                        if (updateAlpha) {
+                            alpha = wantActive
+                                    ? std::min(1.0f, alpha + alphaStep)
+                                    : std::max(0.0f, alpha - alphaStep);
+                        }
+                        CSAMPLE dL = 0.0f;
+                        CSAMPLE dR = 0.0f;
+                        CSAMPLE bL = 0.0f;
+                        CSAMPLE bR = 0.0f;
+                        CSAMPLE vL = 0.0f;
+                        CSAMPLE vR = 0.0f;
+                        if (hasData) {
+                            const int16_t* pSrc =
+                                    pChunk + baseIdx + static_cast<std::ptrdiff_t>(k) * srcStep;
+                            const float scale = alpha * kInvInt16;
+                            dL = scale * static_cast<float>(pSrc[0]);
+                            dR = scale * static_cast<float>(pSrc[1]);
+                            bL = scale * static_cast<float>(pSrc[2]);
+                            bR = scale * static_cast<float>(pSrc[3]);
+                            vL = scale * static_cast<float>(pSrc[4]);
+                            vR = scale * static_cast<float>(pSrc[5]);
+                        }
+                        pOut[k * 8 + 0] = dL;
+                        pOut[k * 8 + 1] = dR;
+                        pOut[k * 8 + 2] = bL;
+                        pOut[k * 8 + 3] = bR;
+                        pOut[k * 8 + 4] = mixL - (dL + bL + vL);
+                        pOut[k * 8 + 5] = mixR - (dR + bR + vR);
+                        pOut[k * 8 + 6] = vL;
+                        pOut[k * 8 + 7] = vR;
+                    }
+                }
+            }
+
+            i += spanLen;
+        }
+
+        framesDone += sliceFrames;
+    }
+
+    if (updateAlpha) {
+        m_aiMixAlpha = alpha;
+    }
+
+    if (m_pAiStemManager != nullptr) {
+        m_pAiStemManager->leaveAudioRead();
+    }
+
+    return overallResult;
+}
+#endif
 
 SINT ReadAheadManager::getNextSamples(double dRate,
         CSAMPLE* pOutput,
@@ -142,8 +438,13 @@ SINT ReadAheadManager::getNextSamples(double dRate,
     SINT start_sample = SampleUtil::roundPlayPosToFrameStart(
             m_currentPosition, channelCount);
 
+#ifdef __STEM__
+    const auto readResult = readSamplesFromReader(
+            start_sample, samples_from_reader, in_reverse, pOutput, channelCount, true);
+#else
     const auto readResult = m_pReader->read(
             start_sample, samples_from_reader, in_reverse, pOutput, channelCount);
+#endif
     if (readResult == CachingReader::ReadResult::UNAVAILABLE) {
         // Cache miss - no samples written
         SampleUtil::clear(pOutput, samples_from_reader);
@@ -233,12 +534,22 @@ SINT ReadAheadManager::getNextSamples(double dRate,
         }
 
         if (crossFadeSamples > 0) {
+#ifdef __STEM__
+            const auto readResult = readSamplesFromReader(seek_read_position +
+                            (in_reverse ? crossFadeStart : -crossFadeStart),
+                    crossFadeSamples,
+                    in_reverse,
+                    m_pCrossFadeBuffer,
+                    channelCount,
+                    false);
+#else
             const auto readResult = m_pReader->read(seek_read_position +
                             (in_reverse ? crossFadeStart : -crossFadeStart),
                     crossFadeSamples,
                     in_reverse,
                     m_pCrossFadeBuffer,
                     channelCount);
+#endif
             if (readResult == CachingReader::ReadResult::UNAVAILABLE) {
                 qDebug() << "ERROR: Couldn't get all needed samples for crossfade.";
                 // Cache miss - no samples written

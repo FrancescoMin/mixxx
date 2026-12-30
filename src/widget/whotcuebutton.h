@@ -38,12 +38,14 @@ class WHotcueButton : public WPushButton {
     void mouseMoveEvent(QMouseEvent* pEvent) override;
     void dragEnterEvent(QDragEnterEvent* pEvent) override;
     void dropEvent(QDropEvent* pEvent) override;
+    void paintEvent(QPaintEvent* pEvent) override;
     void restyleAndRepaint() override;
 
   private slots:
     void slotColorChanged(double color);
     void slotTypeChanged(double type);
     void slotUpdateDirection(double = 0);
+    void slotUpdateBarDistance(double = 0);
 
   private:
     ConfigKey createConfigKey(const QString& name);
@@ -62,6 +64,9 @@ class WHotcueButton : public WPushButton {
     parented_ptr<ControlProxy> m_pCoPosition;
     parented_ptr<ControlProxy> m_pCoEndPosition;
     parented_ptr<ControlProxy> m_pCoActive;
+    parented_ptr<ControlProxy> m_pCoPlayPosition;
+    parented_ptr<ControlProxy> m_pCoTrackSamples;
+    parented_ptr<ControlProxy> m_pCoGuiTick;
     /// Callers should not use m_pCueMenuPopup directly because it is lazy-loaded.
     /// Use getCueMenuPopup() instead to ensure the menu is populated.
     parented_ptr<WCueMenuPopup> m_pCueMenuPopup;
@@ -71,6 +76,8 @@ class WHotcueButton : public WPushButton {
     bool m_bCueColorIsDark;
     QString m_type;
     QString m_direction;
+    QString m_barDistanceText;
+    int m_barDistanceSignedBeats;
     QMargins m_dndRectMargins;
 
     UserSettingsPointer m_pConfig;

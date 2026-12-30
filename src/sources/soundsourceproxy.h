@@ -196,6 +196,16 @@ class SoundSourceProxy {
     mixxx::AudioSourcePointer openAudioSource(
             const mixxx::AudioSource::OpenParams& params = mixxx::AudioSource::OpenParams());
 
+#ifdef __STEM__
+    /// Opens an alternate `.stem.mp4` audio file on behalf of an existing stereo
+    /// `TrackPointer` WITHOUT mutating `pTrack`'s StreamInfo or database record.
+    /// Used by CachingReaderWorker for transparent 0 ms / 0 MB shadow-loading.
+    static mixxx::AudioSourcePointer openShadowStemAudioSource(
+            const QUrl& shadowStemUrl,
+            TrackPointer pTrack,
+            const mixxx::AudioSource::OpenParams& params = mixxx::AudioSource::OpenParams());
+#endif
+
   private:
     static mixxx::SoundSourceProviderRegistry s_soundSourceProviders;
     static QStringList s_supportedFileNamePatterns;

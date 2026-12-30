@@ -266,6 +266,30 @@ BpmControl::BpmControl(const QString& group,
             &BpmControl::slotBeatsTranslateMatchAlignment,
             Qt::DirectConnection);
 
+    m_pBeatsSetDownbeat = std::make_unique<ControlPushButton>(
+            ConfigKey(group, "beats_set_downbeat"));
+    connect(m_pBeatsSetDownbeat.get(),
+            &ControlObject::valueChanged,
+            this,
+            &BpmControl::slotBeatsSetDownbeat,
+            Qt::DirectConnection);
+
+    m_pBeatsShiftDownbeatEarlier = std::make_unique<ControlPushButton>(
+            ConfigKey(group, "beats_shift_downbeat_earlier"));
+    connect(m_pBeatsShiftDownbeatEarlier.get(),
+            &ControlObject::valueChanged,
+            this,
+            &BpmControl::slotBeatsShiftDownbeatEarlier,
+            Qt::DirectConnection);
+
+    m_pBeatsShiftDownbeatLater = std::make_unique<ControlPushButton>(
+            ConfigKey(group, "beats_shift_downbeat_later"));
+    connect(m_pBeatsShiftDownbeatLater.get(),
+            &ControlObject::valueChanged,
+            this,
+            &BpmControl::slotBeatsShiftDownbeatLater,
+            Qt::DirectConnection);
+
     m_pBpmLock = std::make_unique<ControlPushButton>(
             ConfigKey(group, "bpmlock"), false);
     m_pBpmLock->setButtonMode(mixxx::control::ButtonMode::Toggle);
@@ -1224,6 +1248,58 @@ void BpmControl::slotBeatsTranslate(double v) {
         const auto translatedBeats = pBeats->tryTranslate(frameOffset);
         if (translatedBeats) {
             pTrack->trySetBeats(*translatedBeats);
+        }
+    }
+}
+
+void BpmControl::slotBeatsSetDownbeat(double v) {
+    if (v <= 0) {
+        return;
+    }
+    TrackPointer pTrack = getEngineBuffer()->getLoadedTrack();
+    if (!pTrack) {
+        return;
+    }
+    const mixxx::BeatsPointer pBeats = pTrack->getBeats();
+    if (pBeats) {
+        const auto currentPosition = frameInfo().currentPosition.toLowerFrameBoundary();
+        const auto updatedBeats = pBeats->trySetDownbeat(currentPosition);
+        if (updatedBeats) {
+            pTrack->trySetBeats(*updatedBeats);
+        }
+    }
+}
+
+void BpmControl::slotBeatsShiftDownbeatEarlier(double v) {
+    if (v <= 0) {
+        return;
+    }
+    TrackPointer pTrack = getEngineBuffer()->getLoadedTrack();
+    if (!pTrack) {
+        return;
+    }
+    const mixxx::BeatsPointer pBeats = pTrack->getBeats();
+    if (pBeats) {
+        const auto updatedBeats = pBeats->tryShiftDownbeat(-1);
+        if (updatedBeats) {
+            pTrack->trySetBeats(*updatedBeats);
+        }
+    }
+}
+
+void BpmControl::slotBeatsShiftDownbeatLater(double v) {
+    if (v <= 0) {
+        return;
+    }
+    TrackPointer pTrack = getEngineBuffer()->getLoadedTrack();
+    if (!pTrack) {
+        return;
+    }
+    const mixxx::BeatsPointer pBeats = pTrack->getBeats();
+    if (pBeats) {
+        const auto updatedBeats = pBeats->tryShiftDownbeat(1);
+        if (updatedBeats) {
+            pTrack->trySetBeats(*updatedBeats);
         }
     }
 }

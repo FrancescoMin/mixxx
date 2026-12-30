@@ -269,4 +269,83 @@ TEST_F(BeatMapTest, HasBeatInRangeWithFractionalPos) {
             mixxx::audio::kStartFramePos + 0.2));
 }
 
+TEST_F(BeatMapTest, DownbeatAndBarNumbers) {
+    constexpr mixxx::Bpm bpm(120.0);
+    const mixxx::audio::FrameDiff_t beatLen = getBeatLengthFrames(bpm);
+    const auto pGrid = Beats::fromConstTempo(
+            m_pTrack->getSampleRate(),
+            mixxx::audio::FramePos(beatLen * 2),
+            bpm);
+    ASSERT_NE(pGrid, nullptr);
+
+    // Default downbeat offset is 0 -> cfirstmarker() is beat 1 (downbeat)
+    auto it = pGrid->cfirstmarker();
+    EXPECT_TRUE(pGrid->isDownbeat(it));
+    EXPECT_EQ(pGrid->beatIndexInBar(it), 0);
+    EXPECT_FALSE(pGrid->isDownbeat(it + 1));
+    EXPECT_EQ(pGrid->beatIndexInBar(it + 1), 1);
+    EXPECT_FALSE(pGrid->isDownbeat(it + 2));
+    EXPECT_FALSE(pGrid->isDownbeat(it + 3));
+    EXPECT_TRUE(pGrid->isDownbeat(it + 4));
+    // Negative offset relative to cfirstmarker()
+    EXPECT_EQ(pGrid->beatIndexInBar(it - 1), 3);
+    EXPECT_TRUE(pGrid->isDownbeat(it - 4));
+
+    // Set downbeat to beat + 1
+    const auto pShifted = pGrid->trySetDownbeat(*(it + 1));
+    ASSERT_TRUE(pShifted.has_value());
+    EXPECT_NE(*pGrid, **pShifted);
+    auto itShifted = (*pShifted)->cfirstmarker();
+    EXPECT_FALSE((*pShifted)->isDownbeat(itShifted));
+    EXPECT_TRUE((*pShifted)->isDownbeat(itShifted + 1));
+    EXPECT_EQ((*pShifted)->beatIndexInBar(itShifted), 3);
+    EXPECT_EQ((*pShifted)->beatIndexInBar(itShifted + 1), 0);
+
+    // Bar numbering starts at 1 for firstDownbeat() >= 0
+    auto firstDb = (*pShifted)->firstDownbeat();
+    EXPECT_TRUE((*pShifted)->isDownbeat(firstDb));
+    EXPECT_EQ((*pShifted)->barNumber(firstDb), 1);
+    EXPECT_EQ((*pShifted)->barNumber(firstDb + 4), 2);
+    EXPECT_EQ((*pShifted)->barNumber(firstDb + 8), 3);
+
+    // Shift downbeat by +1 beat
+    const auto pShiftPlus = (*pShifted)->tryShiftDownbeat(1);
+    ASSERT_TRUE(pShiftPlus.has_value());
+    EXPECT_TRUE((*pShiftPlus)->isDownbeat((*pShiftPlus)->cfirstmarker() + 2));
+
+    // Protobuf round-trip preserves downbeat offset for BeatGrid
+    const QByteArray bytes = (*pShifted)->toByteArray();
+    const auto pRestored = Beats::fromByteArray(
+            m_pTrack->getSampleRate(),
+            (*pShifted)->getVersion(),
+            (*pShifted)->getSubVersion(),
+            bytes);
+    ASSERT_NE(pRestored, nullptr);
+    EXPECT_EQ(pRestored->getDownbeatOffset(), (*pShifted)->getDownbeatOffset());
+    EXPECT_EQ(*pRestored, **pShifted);
+
+    // Signed beat distance & bars.beats formatting relative to hotcues
+    const auto cuePos = *(it + 10);
+    // 8 beats before cue -> -2.0
+    auto d1 = pGrid->signedBeatsFromCue(*(it + 2), cuePos);
+    ASSERT_TRUE(d1.has_value());
+    EXPECT_EQ(*d1, -8);
+    EXPECT_EQ(Beats::formatBarsBeatsDistance(*d1), QStringLiteral("-2.0"));
+    // 7 beats before cue -> -1.3
+    auto d2 = pGrid->signedBeatsFromCue(*(it + 3), cuePos);
+    ASSERT_TRUE(d2.has_value());
+    EXPECT_EQ(*d2, -7);
+    EXPECT_EQ(Beats::formatBarsBeatsDistance(*d2), QStringLiteral("-1.3"));
+    // On cue -> 0.0
+    auto d3 = pGrid->signedBeatsFromCue(cuePos, cuePos);
+    ASSERT_TRUE(d3.has_value());
+    EXPECT_EQ(*d3, 0);
+    EXPECT_EQ(Beats::formatBarsBeatsDistance(*d3), QStringLiteral("0.0"));
+    // 6 beats after cue -> +1.2
+    auto d4 = pGrid->signedBeatsFromCue(*(it + 16), cuePos);
+    ASSERT_TRUE(d4.has_value());
+    EXPECT_EQ(*d4, 6);
+    EXPECT_EQ(Beats::formatBarsBeatsDistance(*d4), QStringLiteral("+1.2"));
+}
+
 }  // namespace

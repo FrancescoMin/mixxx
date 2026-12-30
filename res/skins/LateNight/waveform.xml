@@ -25,6 +25,117 @@
         <Layout>vertical</Layout>
         <Size>240f,0me</Size>
         <Children>
+          <!-- Compact AI Stems header: 2S|4S mode & RAM|.STEM persistence -->
+          <WidgetGroup>
+            <ObjectName>StemAiHeader</ObjectName>
+            <Layout>horizontal</Layout>
+            <Size>236f,18f</Size>
+            <Children>
+              <Label>
+                <ObjectName>StemAiHeaderLabel</ObjectName>
+                <Size>18f,16f</Size>
+                <Alignment>center</Alignment>
+                <Text>AI</Text>
+              </Label>
+
+              <PushButton>
+                <TooltipId>groove_ai_mode_2s</TooltipId>
+                <ObjectName>StemAiMode2sBtn</ObjectName>
+                <Size>22f,16f</Size>
+                <NumberStates>2</NumberStates>
+                <State><Number>0</Number><Text>2S</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>2S</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_stem_mode</ConfigKey>
+                  <Transform><IsEqual>0</IsEqual></Transform>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                </Connection>
+              </PushButton>
+
+              <PushButton>
+                <TooltipId>groove_ai_mode_4s</TooltipId>
+                <ObjectName>StemAiMode4sBtn</ObjectName>
+                <Size>24f,16f</Size>
+                <NumberStates>3</NumberStates>
+                <State><Number>0</Number><Text>4S</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>4S</Text><Alignment>center</Alignment></State>
+                <State><Number>2</Number><Text>4S*</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_stem_mode</ConfigKey>
+                  <Transform><IsEqual>1</IsEqual></Transform>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                  <ConnectValueToWidget>false</ConnectValueToWidget>
+                </Connection>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_stem_mode_display</ConfigKey>
+                  <ConnectValueFromWidget>false</ConnectValueFromWidget>
+                </Connection>
+              </PushButton>
+
+              <WidgetGroup><Size>6f,1f</Size></WidgetGroup>
+
+              <PushButton>
+                <TooltipId>groove_ai_storage_ram</TooltipId>
+                <ObjectName>StemAiStorageRamBtn</ObjectName>
+                <Size>30f,16f</Size>
+                <NumberStates>2</NumberStates>
+                <State><Number>0</Number><Text>RAM</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>RAM</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_stem_storage</ConfigKey>
+                  <Transform><IsEqual>0</IsEqual></Transform>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                </Connection>
+              </PushButton>
+
+              <PushButton>
+                <TooltipId>groove_ai_storage_disk</TooltipId>
+                <ObjectName>StemAiStorageDiskBtn</ObjectName>
+                <Size>38f,16f</Size>
+                <NumberStates>3</NumberStates>
+                <State><Number>0</Number><Text>.STEM</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>.STEM</Text><Alignment>center</Alignment></State>
+                <State><Number>2</Number><Text>.STM*</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_stem_storage</ConfigKey>
+                  <Transform><IsEqual>1</IsEqual></Transform>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                  <ConnectValueToWidget>false</ConnectValueToWidget>
+                </Connection>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_stem_storage_display</ConfigKey>
+                  <ConnectValueFromWidget>false</ConnectValueFromWidget>
+                </Connection>
+              </PushButton>
+
+              <WidgetGroup><SizePolicy>me,f</SizePolicy></WidgetGroup>
+
+              <PushButton>
+                <TooltipId>groove_ai_save_disk</TooltipId>
+                <ObjectName>StemAiSaveDiskBtn</ObjectName>
+                <Size>40f,16f</Size>
+                <NumberStates>3</NumberStates>
+                <State><Number>0</Number><Text>SAVE</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>SAV…</Text><Alignment>center</Alignment></State>
+                <State><Number>2</Number><Text>DISK</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey>[Channel<Variable name="ChanNum"/>_groove],ai_stem_save_permanent</ConfigKey>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                  <ConnectValueToWidget>false</ConnectValueToWidget>
+                </Connection>
+                <Connection>
+                  <ConfigKey>[Channel<Variable name="ChanNum"/>_groove],ai_stem_disk_cached</ConfigKey>
+                  <ConnectValueFromWidget>false</ConnectValueFromWidget>
+                </Connection>
+              </PushButton>
+            </Children>
+          </WidgetGroup>
+
           <WidgetGroup>
             <Size>0me,1me</Size>
             <Connection>
@@ -79,7 +190,8 @@
                     </Children>
                   </WidgetGroup>
                   <WidgetGroup>
-                    <!-- StemCh3 controls  -->
+                    <!-- StemCh3 controls (visible in 4-stem / .stem.mp4 mode only) -->
+                    <ObjectName>StemCh3Row</ObjectName>
                     <Layout>horizontal</Layout>
                     <Children>
                       <WidgetGroup>
@@ -92,9 +204,15 @@
                         <Size>1min,3f</Size>
                       </WidgetGroup>
                     </Children>
+                    <Connection>
+                      <ConfigKey>[Channel<Variable name="ChanNum"/>],stem_count</ConfigKey>
+                      <Transform><IsEqual>4</IsEqual></Transform>
+                      <BindProperty>visible</BindProperty>
+                    </Connection>
                   </WidgetGroup>
                   <WidgetGroup>
-                    <!-- StemCh4 controls  -->
+                    <!-- StemCh4 controls (visible in 4-stem / .stem.mp4 mode only) -->
+                    <ObjectName>StemCh4Row</ObjectName>
                     <Layout>horizontal</Layout>
                     <Children>
                       <WidgetGroup>
@@ -107,6 +225,11 @@
                         <Size>1min,3f</Size>
                       </WidgetGroup>
                     </Children>
+                    <Connection>
+                      <ConfigKey>[Channel<Variable name="ChanNum"/>],stem_count</ConfigKey>
+                      <Transform><IsEqual>4</IsEqual></Transform>
+                      <BindProperty>visible</BindProperty>
+                    </Connection>
                   </WidgetGroup>
                 </Children>
               </WidgetGroup>
@@ -188,6 +311,7 @@
             <SignalRGBMidColor></SignalRGBMidColor>
             <SignalRGBLowColor></SignalRGBLowColor>
             <BeatColor><Variable name="BeatColor"/></BeatColor>
+            <DownbeatColor><Variable name="DownbeatColor"/></DownbeatColor>
             <AxesColor><Variable name="AxesColor"/></AxesColor>
             <BeatHighlightColor></BeatHighlightColor>
             <PlayPosColor><Variable name="PlayPosColor"/></PlayPosColor>
@@ -329,6 +453,26 @@
                 <SetVariable name="ConfigKey"><Variable name="Group"/>,beats_translate_curpos</SetVariable>
                 <SetVariable name="ConfigKeyRight"><Variable name="Group"/>,beats_translate_match_alignment</SetVariable>
               </Template>
+
+              <PushButton><!-- Set 1.1 downbeat -->
+                <TooltipId>beats_set_downbeat</TooltipId>
+                <ObjectName>BeatsSetDownbeat</ObjectName>
+                <Size>26f,52f</Size>
+                <NumberStates>1</NumberStates>
+                <RightClickIsPushButton>true</RightClickIsPushButton>
+                <State>
+                  <Number>0</Number>
+                  <Text>1.1</Text>
+                </State>
+                <Connection>
+                  <ConfigKey><Variable name="Group"/>,beats_set_downbeat</ConfigKey>
+                  <ButtonState>LeftButton</ButtonState>
+                </Connection>
+                <Connection>
+                  <ConfigKey><Variable name="Group"/>,beats_shift_downbeat_later</ConfigKey>
+                  <ButtonState>RightButton</ButtonState>
+                </Connection>
+              </PushButton>
 
               <WidgetGroup><!-- beats earlier & faster -->
                 <Layout>vertical</Layout>

@@ -4,3 +4,16 @@
 
 DateFormatChangedBroadcaster::DateFormatChangedBroadcaster() {
 }
+
+#ifdef __STEM__
+StemCacheChangedBroadcaster::StemCacheChangedBroadcaster() {
+}
+
+// static
+StemCacheChangedBroadcaster* StemCacheChangedBroadcaster::ensureInstance() {
+    if (!isCreated()) {
+        createInstance();
+    }
+    return instance();
+}
+#endif

@@ -943,8 +943,17 @@ void readAnalyze(TrackPointer track,
                             section->body());
 
             QVector<mixxx::audio::FramePos> beats;
+            int downbeatOffset = 0;
+            bool firstBeatSeen = false;
 
             for (const auto& beat : *beatGridTag->beats()) {
+                if (!firstBeatSeen) {
+                    const uint16_t beatNumber = beat->beat_number();
+                    if (beatNumber >= 1 && beatNumber <= mixxx::Beats::kBeatsPerBar) {
+                        downbeatOffset = static_cast<int>(beatNumber) - 1;
+                    }
+                    firstBeatSeen = true;
+                }
                 int time = static_cast<int>(beat->time()) - timingOffset;
                 // Ensure no offset times are less than 1
                 if (time < 1) {
@@ -956,7 +965,8 @@ void readAnalyze(TrackPointer track,
             const auto pBeats = mixxx::Beats::fromBeatPositions(
                     sampleRate,
                     beats,
-                    mixxx::rekordboxconstants::beatsSubversion);
+                    mixxx::rekordboxconstants::beatsSubversion,
+                    downbeatOffset);
             track->trySetBeats(pBeats);
         } break;
         case rekordbox_anlz_t::SECTION_TAGS_CUES: {

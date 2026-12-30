@@ -94,6 +94,8 @@ class WPushButton : public WWidget {
 
     // True, if the button is currently pressed
     bool m_bPressed;
+    // True only when a standalone right-click actually activated RightDown
+    bool m_bRightPressActive;
     // True, if the button is pointer is above button
     bool m_bHovered;
     // Set true by WHotcueButton while it's being dragged

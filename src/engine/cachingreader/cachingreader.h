@@ -118,6 +118,14 @@ class CachingReader : public QObject {
     // for this to take effect.
 #ifdef __STEM__
     void newTrack(TrackPointer pTrack, mixxx::StemChannelSelection stemMask = {});
+
+    void setPermanentStemStore(mixxx::groove::ai::PermanentStemStore* pStore) noexcept {
+        m_worker.setPermanentStemStore(pStore);
+    }
+
+    bool isShadowStemLoaded() const noexcept {
+        return m_worker.isShadowStemLoaded();
+    }
 #else
     void newTrack(TrackPointer pTrack);
 #endif

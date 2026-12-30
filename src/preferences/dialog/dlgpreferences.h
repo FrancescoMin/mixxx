@@ -19,6 +19,7 @@ class DlgPrefControllers;
 class DlgPrefSound;
 class EffectsManager;
 class Library;
+class PlayerManager;
 class SoundManager;
 class VinylControlManager;
 
@@ -54,7 +55,8 @@ class DlgPreferences : public QDialog, public Ui::DlgPreferencesDlg {
             std::shared_ptr<EffectsManager> pEffectsManager,
             std::shared_ptr<SettingsManager> pSettingsManager,
             std::shared_ptr<Library> pLibrary,
-            bool includeWaveformPreferences = true);
+            bool includeWaveformPreferences = true,
+            std::shared_ptr<PlayerManager> pPlayerManager = nullptr);
     virtual ~DlgPreferences();
 
     void addPageWidget(const PreferencesPage& page,
@@ -70,6 +72,9 @@ class DlgPreferences : public QDialog, public Ui::DlgPreferencesDlg {
             std::optional<mixxx::preferences::SoundHardwareTab> tab =
                     std::nullopt);
     void showSoundHardwareInputPage();
+#ifdef __STEM__
+    void showGroovePage();
+#endif
     void slotButtonPressed(QAbstractButton* pButton);
   signals:
     void closeDlg();
@@ -107,6 +112,9 @@ class DlgPreferences : public QDialog, public Ui::DlgPreferencesDlg {
     UserSettingsPointer m_pConfig;
     std::unique_ptr<DlgPrefSound> m_pSoundDlg;
     PreferencesPage m_soundPage;
+#ifdef __STEM__
+    PreferencesPage m_groovePage;
+#endif
     DlgPrefControllers* m_pControllersDlg;
 
     QSize m_pageSizeHint;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <gsl/pointers>
 #include <list>
 
@@ -11,6 +12,13 @@
 class LoopingControl;
 class CueControl;
 class RateControl;
+
+#ifdef __STEM__
+namespace mixxx::groove::ai {
+class RamStemManager;
+class RamStemTrackBuffer;
+} // namespace mixxx::groove::ai
+#endif
 
 /// ReadAheadManager is a tool for keeping track of the engine's current position
 /// in a file. In the case that the engine needs to read ahead of the current
@@ -51,6 +59,29 @@ class ReadAheadManager {
     }
 
     virtual void notifySeek(double seekPosition);
+
+#ifdef __STEM__
+    /// Attach or detach a session RAM AI Stems buffer for virtual 4-channel (2S:
+    /// `[Drums, Residual]`) or 8-channel (4S: `[Drums, Bass, Other, Vocals]`)
+    /// streaming upstream of EngineBufferScale.
+    /// Must be called while EngineBuffer holds `m_pause` (not concurrent with
+    /// getNextSamples()).
+    void setAiStemBuffer(
+            mixxx::groove::ai::RamStemManager* pManager,
+            const mixxx::groove::ai::RamStemTrackBuffer* pBuffer,
+            int trackSampleRate);
+
+    /// Toggle whether AI Stems separation is applied in the virtual 4/8-channel
+    /// stream (smoothly ramps alpha over 10 ms to avoid clicks).
+    void setAiStemEnabled(bool enabled) noexcept {
+        m_aiStemEnabled.store(enabled, std::memory_order_release);
+    }
+
+    /// Current crossfade factor alpha in [0, 1] (exposed for diagnostics/tests).
+    float aiMixAlpha() const noexcept {
+        return m_aiMixAlpha;
+    }
+#endif
 
     /// hintReader allows the ReadAheadManager to provide hints to the reader to
     /// indicate that the given portion of a song is about to be read.
@@ -124,6 +155,16 @@ class ReadAheadManager {
     void addReadLogEntry(double virtualPlaypositionStart,
                          double virtualPlaypositionEndNonInclusive);
 
+#ifdef __STEM__
+    CachingReader::ReadResult readSamplesFromReader(
+            SINT startSample,
+            SINT numSamples,
+            bool inReverse,
+            CSAMPLE* pOutput,
+            mixxx::audio::ChannelCount channelCount,
+            bool updateAlpha);
+#endif
+
     LoopingControl* m_pLoopingControl;
     CueControl* m_pCueControl;
     RateControl* m_pRateControl;
@@ -131,6 +172,14 @@ class ReadAheadManager {
     double m_currentPosition; // In absolute samples
     CachingReader* m_pReader;
     CSAMPLE* m_pCrossFadeBuffer;
+#ifdef __STEM__
+    CSAMPLE* m_pAiStereoReadBuffer;
+    mixxx::groove::ai::RamStemManager* m_pAiStemManager;
+    const mixxx::groove::ai::RamStemTrackBuffer* m_pAiStemBuffer;
+    std::atomic<bool> m_aiStemEnabled;
+    int m_aiTrackSampleRate;
+    float m_aiMixAlpha;
+#endif
     int m_cacheMissCount;
     bool m_cacheMissExpected;
 };

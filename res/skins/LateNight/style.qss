@@ -1067,3 +1067,427 @@ WLibrarySidebar {
 #Border58 {
   border: 1px solid #585858;
 }
+
+/**********************************************************************
+************** Drum Swap Strip (Full & Compact Decks) ************/
+
+#GrooveStrip {
+  margin: 2px 3px 2px 3px;
+  padding: 2px 3px 2px 3px;
+  background-color: #141416;
+  border-top: 1px solid #0b0b0c;
+  border-left: 1px solid #0f0f11;
+  border-bottom: 1px solid #2b2b2e;
+  border-right: 1px solid #252528;
+  border-radius: 2px;
+  qproperty-layoutSpacing: 2;
+}
+
+#GrooveRow {
+  qproperty-layoutSpacing: 2;
+}
+
+#GrooveSlotsContainer,
+#GrooveRateGroup {
+  qproperty-layoutSpacing: 1;
+}
+
+#GrooveStrip WPushButton,
+#GrooveAiPct {
+  font-family: "Open Sans";
+  font-size: 10px;
+  font-weight: bold;
+  border: 1px solid #2c2c30;
+  border-radius: 2px;
+  background-color: #202024;
+  color: #8c8c94;
+  padding: 0px;
+  margin: 0px;
+}
+
+#GrooveStrip WPushButton:hover {
+  border-color: #555560;
+  color: #d8d8e0;
+}
+
+/* AI Badge + chunk-ready container border */
+#GrooveAiBox {
+  border: 1px solid #2b2b30;
+  border-radius: 2px;
+  background-color: #18181b;
+  qproperty-layoutSpacing: 1;
+}
+
+#GrooveAiBox[highlight="1"] {
+  border: 1px solid #00c4a7;
+}
+
+#GrooveStrip WPushButton#GrooveAiStorageOverlay,
+#GrooveStrip WPushButton#GrooveSwapOverlay {
+  background-color: transparent;
+  border: none;
+}
+
+#GrooveStrip WPushButton#GrooveSwapOverlay:hover {
+  border: 1px solid #555560;
+}
+
+#GrooveStrip WPushButton#GrooveAiBadge[displayValue="0"] {
+  background-color: #202024;
+  color: #777780;
+  border: none;
+}
+
+#GrooveStrip WPushButton#GrooveAiBadge[displayValue="1"] {
+  background-color: #9e6b00;
+  color: #fff4d6;
+  border: none;
+}
+
+#GrooveStrip WPushButton#GrooveAiBadge[displayValue="2"] {
+  background-color: #0e7a68;
+  color: #e6fff9;
+  border: none;
+}
+
+#GrooveStrip WPushButton#GrooveAiBadge[displayValue="3"] {
+  background-color: #9c4f00;
+  color: #fff0dd;
+  border: none;
+}
+
+#GrooveStrip WPushButton#GrooveAiBadge[displayValue="4"] {
+  background-color: #6b1f25;
+  color: #ffd4d8;
+  border: none;
+}
+
+#GrooveStrip WPushButton#GrooveAiBadge[displayValue="5"] {
+  background-color: #3a2024;
+  color: #e69aa4;
+  border: none;
+}
+
+#GrooveStrip WPushButton#GrooveAiBadge[displayValue="6"] {
+  background-color: #164e32;
+  color: #dcffe9;
+  border: none;
+}
+
+#GrooveStrip WPushButton#GrooveAiBadge[displayValue="7"] {
+  background-color: #7c4a00;
+  color: #ffe8bd;
+  border: none;
+}
+
+#GrooveAiPct {
+  background-color: #161619;
+  border: none;
+  color: #b4c6cc;
+  font-size: 9px;
+}
+
+/* Slot buttons: highlight 0=empty, 1=preset, 2=captured; displayValue 1=selected */
+#GrooveSlotBox {
+  border: 1px solid #26262a;
+  border-radius: 2px;
+  background-color: #18181b;
+}
+
+#GrooveSlotBox[highlight="1"] {
+  border: 1px solid #266c75;
+}
+
+#GrooveSlotBox[highlight="2"] {
+  border: 1px solid #c97a16;
+}
+
+#GrooveStrip WPushButton#GrooveSlotBtn {
+  border: none;
+  background-color: transparent;
+  color: #585860;
+}
+
+#GrooveStrip #GrooveSlotBox[highlight="1"] WPushButton#GrooveSlotBtn {
+  color: #a8d8de;
+}
+
+#GrooveStrip #GrooveSlotBox[highlight="2"] WPushButton#GrooveSlotBtn {
+  color: #ffbe66;
+}
+
+#GrooveStrip WPushButton#GrooveSlotBtn[displayValue="1"] {
+  background-color: #009988;
+  color: #ffffff;
+}
+
+#GrooveStrip #GrooveSlotBox[highlight="2"] WPushButton#GrooveSlotBtn[displayValue="1"] {
+  background-color: #d97706;
+  color: #ffffff;
+}
+
+/* Capture target slot indicator (crimson bottom marker, U2) */
+#GrooveStrip WPushButton#GrooveSlotBtn[highlight="1"] {
+  border-bottom: 2px solid #ef4444;
+}
+
+/* Drag-and-drop hover highlight on Groove slot buttons (Step 11) */
+#GrooveStrip WPushButton#GrooveSlotBtn[dragHover="1"] {
+  border: 1px solid #2ce6d0;
+  background-color: #0e4a47;
+  color: #ffffff;
+}
+
+/* SWAP button: 0=off, 1=active, 2=armed blink on, 3=armed blink off */
+#GrooveSwapBtn[displayValue="1"] {
+  background-color: #00a896;
+  border-color: #2ce6d0;
+  color: #061b18;
+}
+
+#GrooveSwapBtn[displayValue="2"] {
+  background-color: #e09600;
+  border-color: #ffd166;
+  color: #1a1200;
+}
+
+#GrooveSwapBtn[displayValue="3"] {
+  background-color: #4d3400;
+  border-color: #9c6b00;
+  color: #e0b866;
+}
+
+/* CAPTURE button + Target Slot readout (→1..8) */
+#GrooveCapBtn[displayValue="1"] {
+  background-color: #c92a2a;
+  border-color: #ff6b6b;
+  color: #ffffff;
+}
+
+#GrooveCapTarget {
+  font-family: "Open Sans";
+  font-size: 9px;
+  font-weight: bold;
+  background-color: #241416;
+  border: 1px solid #7f1d1d;
+  border-radius: 2px;
+  color: #fca5a5;
+  padding: 0px;
+  margin: 0px;
+}
+
+/* DrumFXBus buttons */
+#GrooveFxBtn[displayValue="1"] {
+  background-color: #2563eb;
+  border-color: #60a5fa;
+  color: #ffffff;
+}
+
+/* Option selectors (Rate, Bars, Release Mode) */
+#GrooveOptBtn[displayValue="1"] {
+  background-color: #36506b;
+  border-color: #5ea3d0;
+  color: #ffffff;
+}
+
+/* AI Mode (2S|4S) & Persistence (RAM|.STEM) selectors — Groove Strip & Stem Panel */
+#GrooveAiModeGroup {
+  qproperty-layoutSpacing: 1;
+}
+
+#StemAiHeader {
+  margin: 2px 2px 1px 2px;
+  padding: 1px 3px 1px 3px;
+  background-color: #141416;
+  border-bottom: 1px solid #26262a;
+  qproperty-layoutSpacing: 2;
+}
+
+#StemAiHeaderLabel {
+  font-family: "Open Sans";
+  font-size: 9px;
+  font-weight: bold;
+  color: #7c8594;
+  background-color: transparent;
+  border: none;
+}
+
+#StemControls #StemAiHeader WPushButton {
+  font-family: "Open Sans";
+  font-size: 9px;
+  font-weight: bold;
+  border: 1px solid #2c2c30;
+  border-radius: 2px;
+  background-color: #202024;
+  color: #84848e;
+  padding: 0px;
+  margin: 0px;
+}
+
+#StemControls #StemAiHeader WPushButton:hover {
+  border-color: #555560;
+  color: #e0e0e8;
+}
+
+#GrooveStrip WPushButton#GrooveAiMode2sBtn[displayValue="1"],
+#StemControls #StemAiHeader WPushButton#StemAiMode2sBtn[displayValue="1"],
+#GrooveStrip WPushButton#GrooveAiMode4sBtn[displayValue="1"],
+#StemControls #StemAiHeader WPushButton#StemAiMode4sBtn[displayValue="1"] {
+  background-color: #0f524c;
+  border-color: #00d2af;
+  color: #d8fff8;
+}
+
+#GrooveStrip WPushButton#GrooveAiMode4sBtn[displayValue="2"],
+#StemControls #StemAiHeader WPushButton#StemAiMode4sBtn[displayValue="2"] {
+  background-color: #5c3a00;
+  border-color: #e09638;
+  color: #ffe2b3;
+}
+
+#GrooveStrip WPushButton#GrooveAiStorageBtn[displayValue="0"],
+#StemControls #StemAiHeader WPushButton#StemAiStorageRamBtn[displayValue="1"] {
+  background-color: #1d3a54;
+  border-color: #4ea8de;
+  color: #d8f0ff;
+}
+
+#GrooveStrip WPushButton#GrooveAiStorageBtn[displayValue="1"],
+#StemControls #StemAiHeader WPushButton#StemAiStorageDiskBtn[displayValue="1"] {
+  background-color: #164e32;
+  border-color: #2ecc71;
+  color: #dcffe9;
+}
+
+#GrooveStrip WPushButton#GrooveAiStorageBtn[displayValue="2"],
+#StemControls #StemAiHeader WPushButton#StemAiStorageDiskBtn[displayValue="2"] {
+  background-color: #5c3a00;
+  border-color: #e09638;
+  color: #ffe2b3;
+}
+
+#StemControls #StemAiHeader WPushButton#StemAiSaveDiskBtn[displayValue="1"] {
+  background-color: #5c3a00;
+  border-color: #e09638;
+  color: #ffe2b3;
+}
+
+#StemControls #StemAiHeader WPushButton#StemAiSaveDiskBtn[displayValue="2"] {
+  background-color: #164e32;
+  border-color: #2ecc71;
+  color: #dcffe9;
+}
+
+/* Compact AI Stems Cache Status Pill in LateNight ToolBar */
+#ToolBar #GrooveAiCacheBox {
+  background-color: #141416;
+  border: 1px solid #2c2c30;
+  border-radius: 2px;
+  padding: 0px 2px 0px 2px;
+  qproperty-layoutSpacing: 2;
+}
+
+#ToolBar #GrooveAiCacheBox #GrooveCacheRamValue,
+#ToolBar #GrooveAiCacheBox #GrooveCacheDiskValue {
+  font-family: "Open Sans";
+  font-size: 9px;
+  font-weight: bold;
+  background-color: transparent;
+  border: none;
+  color: #7c8594;
+  padding: 0px 2px 0px 2px;
+}
+
+#ToolBar #GrooveAiCacheBox #GrooveCacheRamValue[highlight="1"] {
+  color: #67e8f9;
+}
+
+#ToolBar #GrooveAiCacheBox WPushButton#GrooveCachePrefOverlay {
+  background-color: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+}
+
+#ToolBar #GrooveAiCacheBox WPushButton#GrooveCachePrefOverlay:hover {
+  border-color: #4b5563;
+  background-color: rgba(255, 255, 255, 16);
+}
+
+#ToolBar #GrooveAiCacheBox #GrooveCacheDiskValue[highlight="1"] {
+  color: #4ade80;
+}
+
+#ToolBar #GrooveAiCacheBox WPushButton#GrooveCacheClearBtn {
+  font-family: "Open Sans";
+  font-size: 9px;
+  font-weight: bold;
+  border: 1px solid #2c2c30;
+  border-radius: 2px;
+  background-color: #1d1d21;
+  color: #707078;
+  padding: 0px;
+  margin: 0px;
+}
+
+#ToolBar #GrooveAiCacheBox WPushButton#GrooveCacheClearBtn[displayValue="1"] {
+  background-color: #1d3a54;
+  border-color: #4ea8de;
+  color: #d8f0ff;
+}
+
+#ToolBar #GrooveAiCacheBox WPushButton#GrooveCacheClearBtn:hover {
+  background-color: #5c2b1e;
+  border-color: #e07a5f;
+  color: #fff0ea;
+}
+
+/* Active Groove Slot Name + BPM Readout */
+#GrooveStrip #GrooveSlotNameLabel {
+  font-family: "Open Sans";
+  font-size: 10px;
+  font-weight: bold;
+  padding: 0px 5px 0px 5px;
+  border: 1px solid #26262a;
+  border-radius: 2px;
+  background-color: #17171a;
+  color: #70747d;
+}
+
+#GrooveStrip #GrooveSlotNameLabel[slotState="1"] {
+  border-color: #1f6b75;
+  background-color: #122429;
+  color: #b8eef5;
+}
+
+#GrooveStrip #GrooveSlotNameLabel[slotState="2"] {
+  border-color: #c97a16;
+  background-color: #291d0e;
+  color: #ffd394;
+}
+
+/* Conditional Library Batch Queue Pill in ToolBar */
+#ToolBar #GrooveAiCacheBox #GrooveCacheBatchBox {
+  border: 1px solid #b86b00;
+  border-radius: 2px;
+  background-color: #4a2e00;
+}
+
+#ToolBar #GrooveAiCacheBox #GrooveCacheBatchValue {
+  font-family: "Open Sans";
+  font-size: 9px;
+  font-weight: bold;
+  color: #ffe2b3;
+  background-color: transparent;
+  border: none;
+}
+
+#ToolBar #GrooveAiCacheBox WPushButton#GrooveCacheBatchCancelBtn {
+  background-color: transparent;
+  border: none;
+}
+
+#ToolBar #GrooveAiCacheBox WPushButton#GrooveCacheBatchCancelBtn:hover {
+  background-color: rgba(201, 42, 42, 0.35);
+  border: 1px solid #ff6b6b;
+}
+

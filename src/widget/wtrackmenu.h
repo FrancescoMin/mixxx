@@ -162,6 +162,11 @@ class WTrackMenu : public QMenu {
     void slotReanalyze();
     void slotReanalyzeWithFixedTempo();
     void slotReanalyzeWithVariableTempo();
+#ifdef __STEM__
+    void slotPreGenerateAiStems();
+    void slotRemoveAiStemsFromCache();
+    void slotCancelAiStemBatch();
+#endif
 
     // BPM
     void slotLockBpm();
@@ -294,6 +299,9 @@ class WTrackMenu : public QMenu {
     parented_ptr<QMenu> m_pHotcueMenu;
     parented_ptr<QMenu> m_pClearMetadataMenu;
     parented_ptr<QMenu> m_pAnalyzeMenu;
+#ifdef __STEM__
+    parented_ptr<QMenu> m_pAiStemsMenu;
+#endif
     parented_ptr<QMenu> m_pBPMMenu;
     parented_ptr<QMenu> m_pColorMenu;
     parented_ptr<WCoverArtMenu> m_pCoverMenu;
@@ -358,6 +366,11 @@ class WTrackMenu : public QMenu {
     parented_ptr<QAction> m_pReanalyzeAction;
     parented_ptr<QAction> m_pReanalyzeConstBpmAction;
     parented_ptr<QAction> m_pReanalyzeVarBpmAction;
+#ifdef __STEM__
+    parented_ptr<QAction> m_pPreGenerateAiStemsAction;
+    parented_ptr<QAction> m_pRemoveAiStemsCacheAction;
+    parented_ptr<QAction> m_pCancelAiStemBatchAction;
+#endif
 
     // Clear track metadata actions
     parented_ptr<QAction> m_pClearBeatsAction;

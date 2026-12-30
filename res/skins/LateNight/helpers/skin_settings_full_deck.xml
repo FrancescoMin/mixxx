@@ -119,6 +119,12 @@ Description:
         <SetVariable name="Setting">[Skin],show_vinylcontrol</SetVariable>
       </Template>
 
+      <!-- Drum Swap -->
+      <Template src="skins:LateNight/helpers/skin_settings_button_2state.xml">
+        <SetVariable name="Text">Drum Swap</SetVariable>
+        <SetVariable name="Setting">[Skin],show_drum_swap</SetVariable>
+      </Template>
+
       <WidgetGroup><Size>0me,5f</Size></WidgetGroup>
 
       <!-- Spinny -->

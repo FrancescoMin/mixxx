@@ -153,16 +153,24 @@ class Beats : private std::enable_shared_from_this<Beats> {
         int m_beatOffset;
     };
 
+    static constexpr int kBeatsPerBar = 4;
+
+    static int normalizeDownbeatOffset(int offset) {
+        return ((offset % kBeatsPerBar) + kBeatsPerBar) % kBeatsPerBar;
+    }
+
     Beats(std::vector<BeatMarker> markers,
             mixxx::audio::FramePos lastMarkerPosition,
             mixxx::Bpm lastMarkerBpm,
             mixxx::audio::SampleRate sampleRate,
-            const QString& subVersion)
+            const QString& subVersion,
+            int downbeatOffset = 0)
             : m_markers(std::move(markers)),
               m_lastMarkerPosition(lastMarkerPosition),
               m_lastMarkerBpm(lastMarkerBpm),
               m_sampleRate(sampleRate),
-              m_subVersion(subVersion) {
+              m_subVersion(subVersion),
+              m_downbeatOffset(normalizeDownbeatOffset(downbeatOffset)) {
         DEBUG_ASSERT(m_lastMarkerPosition.isValid());
         DEBUG_ASSERT(!m_lastMarkerPosition.isFractional());
         DEBUG_ASSERT(m_lastMarkerBpm.isValid());
@@ -172,12 +180,14 @@ class Beats : private std::enable_shared_from_this<Beats> {
     Beats(mixxx::audio::FramePos lastMarkerPosition,
             mixxx::Bpm lastMarkerBpm,
             mixxx::audio::SampleRate sampleRate,
-            const QString& subVersion)
+            const QString& subVersion,
+            int downbeatOffset = 0)
             : Beats(std::vector<BeatMarker>(),
                       lastMarkerPosition,
                       lastMarkerBpm,
                       sampleRate,
-                      subVersion) {
+                      subVersion,
+                      downbeatOffset) {
     }
 
     ~Beats() = default;
@@ -217,7 +227,8 @@ class Beats : private std::enable_shared_from_this<Beats> {
         return lhs.m_markers == rhs.m_markers &&
                 lhs.m_lastMarkerPosition == rhs.m_lastMarkerPosition &&
                 lhs.m_lastMarkerBpm == rhs.m_lastMarkerBpm && lhs.m_sampleRate &&
-                rhs.m_sampleRate;
+                rhs.m_sampleRate &&
+                lhs.m_downbeatOffset == rhs.m_downbeatOffset;
     }
 
     friend bool operator!=(const Beats& lhs, const Beats& rhs) {
@@ -249,19 +260,22 @@ class Beats : private std::enable_shared_from_this<Beats> {
             audio::SampleRate sampleRate,
             audio::FramePos position,
             Bpm bpm,
-            const QString& subVersion = QString());
+            const QString& subVersion = QString(),
+            int downbeatOffset = 0);
 
     static mixxx::BeatsPointer fromBeatPositions(
             audio::SampleRate sampleRate,
             const QVector<audio::FramePos>& beatPositions,
-            const QString& subVersion = QString());
+            const QString& subVersion = QString(),
+            int downbeatOffset = 0);
 
     static mixxx::BeatsPointer fromBeatMarkers(
             audio::SampleRate sampleRate,
             const std::vector<BeatMarker>& beatMarker,
             const audio::FramePos lastMarkerPosition,
             const Bpm lastMarkerBpm,
-            const QString& subVersion = QString());
+            const QString& subVersion = QString(),
+            int downbeatOffset = 0);
 
     enum class BpmScale {
         Halve,
@@ -387,6 +401,39 @@ class Beats : private std::enable_shared_from_this<Beats> {
         return m_lastMarkerBpm;
     }
 
+    /// Returns the 0-based beat index within a 4/4 bar for `cfirstmarker()`
+    /// (0 = beat 1 / downbeat, 1 = beat 2, 2 = beat 3, 3 = beat 4).
+    int getDownbeatOffset() const {
+        return m_downbeatOffset;
+    }
+
+    /// Returns the 0-based beat index within a 4/4 bar for the given beat iterator
+    /// (0 = beat 1 / downbeat, 1 = beat 2, 2 = beat 3, 3 = beat 4).
+    int beatIndexInBar(const ConstIterator& it) const {
+        return normalizeDownbeatOffset((it - cfirstmarker()) + m_downbeatOffset);
+    }
+
+    /// Returns true if the beat pointed to by `it` is beat 1 (downbeat) of a 4/4 bar.
+    bool isDownbeat(const ConstIterator& it) const {
+        return beatIndexInBar(it) == 0;
+    }
+
+    /// Returns an iterator pointing to the first downbeat (bar 1, beat 1) at or after
+    /// track start (kStartFramePos).
+    ConstIterator firstDownbeat() const;
+
+    /// Returns the 1-based bar number for the beat pointed to by `it`,
+    /// where bar 1 starts at `firstDownbeat()`.
+    int barNumber(const ConstIterator& it) const;
+
+    /// Returns the signed beat distance of `playPosition` relative to `cuePosition`:
+    /// negative = beats remaining until cue, positive = beats passed since cue, 0 = on cue beat.
+    std::optional<int> signedBeatsFromCue(
+            audio::FramePos playPosition, audio::FramePos cuePosition) const;
+
+    /// Formats a signed beat distance as bars.beats (e.g. "-8.0", "+4.2", "0.0").
+    static QString formatBarsBeatsDistance(int signedBeats);
+
     ////////////////////////////////////////////////////////////////////////////
     // Beat mutations
     ////////////////////////////////////////////////////////////////////////////
@@ -418,6 +465,14 @@ class Beats : private std::enable_shared_from_this<Beats> {
     /// failure.
     std::optional<BeatsPointer> trySetBpm(mixxx::Bpm bpm) const;
 
+    /// Set the beat closest to `position` as beat 1 (downbeat) of a 4/4 bar
+    /// without moving the beatgrid lines.
+    std::optional<BeatsPointer> trySetDownbeat(audio::FramePos position) const;
+
+    /// Shift which beat is considered beat 1 (downbeat) by `deltaBeats` beats
+    /// without moving the beatgrid lines.
+    std::optional<BeatsPointer> tryShiftDownbeat(int deltaBeats) const;
+
   protected:
     /// Type tag for making public constructors of derived classes inaccessible.
     ///
@@ -445,6 +500,9 @@ class Beats : private std::enable_shared_from_this<Beats> {
 
     // The sub-version of this beatgrid.
     const QString m_subVersion;
+
+    // 0-based beat index within a 4/4 bar for cfirstmarker() (0..3).
+    int m_downbeatOffset;
 };
 
 } // namespace mixxx

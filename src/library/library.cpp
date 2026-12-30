@@ -70,6 +70,7 @@ Library::Library(
           m_pConfig(pConfig),
           m_pDbConnectionPool(std::move(pDbConnectionPool)),
           m_pTrackCollectionManager(pTrackCollectionManager),
+          m_pPlayerManager(pPlayerManager),
           m_pSidebarModel(make_parented<SidebarModel>(this)),
           m_pLibraryControl(make_parented<LibraryControl>(this)),
           m_pLibraryWidget(nullptr),
@@ -78,6 +79,9 @@ Library::Library(
     qRegisterMetaType<LibraryRemovalType>("LibraryRemovalType");
 
     DateFormatChangedBroadcaster::createInstance();
+#ifdef __STEM__
+    StemCacheChangedBroadcaster::ensureInstance();
+#endif
 
     connect(m_pTrackCollectionManager,
             &TrackCollectionManager::libraryScanFinished,
@@ -274,11 +278,21 @@ Library::Library(
 
 Library::~Library() {
     DateFormatChangedBroadcaster::destroy();
+#ifdef __STEM__
+    if (StemCacheChangedBroadcaster::isCreated()) {
+        StemCacheChangedBroadcaster::destroy();
+    }
+#endif
 }
 
 TrackCollectionManager* Library::trackCollectionManager() const {
     // Cannot be implemented inline due to forward declarations
     return m_pTrackCollectionManager;
+}
+
+PlayerManager* Library::playerManager() const {
+    // Cannot be implemented inline due to forward declarations
+    return m_pPlayerManager;
 }
 
 namespace {

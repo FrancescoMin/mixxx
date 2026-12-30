@@ -79,6 +79,145 @@
             <SetVariable name="ConfigKey">[Skin],show_microphones</SetVariable>
           </Template>
 
+          <Template src="skins:LateNight/controls/button_2state_persist.xml">
+            <SetVariable name="TooltipId">show_drum_swap</SetVariable>
+            <SetVariable name="ObjectName">GuiToggleButton</SetVariable>
+            <SetVariable name="Size">56f,20f</SetVariable>
+            <SetVariable name="state_0_text">GROOVE</SetVariable>
+            <SetVariable name="state_1_text">GROOVE</SetVariable>
+            <SetVariable name="ConfigKey">[Skin],show_drum_swap</SetVariable>
+          </Template>
+
+          <WidgetGroup><Size>6f,1min</Size></WidgetGroup>
+
+          <!-- Compact AI Stems Cache Status Widget (RAM MB | CLR | Disk .STEM count | Batch Queue) -->
+          <WidgetGroup>
+            <ObjectName>GrooveAiCacheBox</ObjectName>
+            <Layout>horizontal</Layout>
+            <SizePolicy>min,f</SizePolicy>
+            <Children>
+              <WidgetGroup>
+                <Layout>stacked</Layout>
+                <Size>52f,18f</Size>
+                <Children>
+                  <PushButton>
+                    <TooltipId>groove_cache_ram</TooltipId>
+                    <ObjectName>GrooveCachePrefOverlay</ObjectName>
+                    <Size>52f,18f</Size>
+                    <NumberStates>2</NumberStates>
+                    <Connection>
+                      <ConfigKey>[DrumSwap],open_groove_preferences</ConfigKey>
+                      <EmitOnDownPress>true</EmitOnDownPress>
+                      <ButtonState>LeftButton</ButtonState>
+                      <ConnectValueToWidget>false</ConnectValueToWidget>
+                    </Connection>
+                  </PushButton>
+                  <Number>
+                    <TooltipId>groove_cache_ram</TooltipId>
+                    <ObjectName>GrooveCacheRamValue</ObjectName>
+                    <Size>52f,18f</Size>
+                    <Alignment>center</Alignment>
+                    <NumberOfDigits>0</NumberOfDigits>
+                    <Text>AI %1M</Text>
+                    <Connection>
+                      <ConfigKey>[DrumSwap],ai_cache_mb</ConfigKey>
+                    </Connection>
+                    <Connection>
+                      <ConfigKey>[DrumSwap],ai_cache_mb</ConfigKey>
+                      <Transform><IsEqual>0</IsEqual><Not/></Transform>
+                      <BindProperty>highlight</BindProperty>
+                    </Connection>
+                  </Number>
+                </Children>
+              </WidgetGroup>
+
+              <PushButton>
+                <TooltipId>groove_cache_clear</TooltipId>
+                <ObjectName>GrooveCacheClearBtn</ObjectName>
+                <Size>28f,18f</Size>
+                <NumberStates>2</NumberStates>
+                <State><Number>0</Number><Text>CLR</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>CLR</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_cache_clear</ConfigKey>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                  <ConnectValueToWidget>false</ConnectValueToWidget>
+                </Connection>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_cache_mb</ConfigKey>
+                  <Transform><IsEqual>0</IsEqual><Not/></Transform>
+                  <ConnectValueFromWidget>false</ConnectValueFromWidget>
+                </Connection>
+              </PushButton>
+
+              <WidgetGroup>
+                <Layout>stacked</Layout>
+                <Size>44f,18f</Size>
+                <Children>
+                  <PushButton>
+                    <TooltipId>groove_cache_disk</TooltipId>
+                    <ObjectName>GrooveCachePrefOverlay</ObjectName>
+                    <Size>44f,18f</Size>
+                    <NumberStates>2</NumberStates>
+                    <Connection>
+                      <ConfigKey>[DrumSwap],open_groove_preferences</ConfigKey>
+                      <EmitOnDownPress>true</EmitOnDownPress>
+                      <ButtonState>LeftButton</ButtonState>
+                      <ConnectValueToWidget>false</ConnectValueToWidget>
+                    </Connection>
+                  </PushButton>
+                  <Number>
+                    <TooltipId>groove_cache_disk</TooltipId>
+                    <ObjectName>GrooveCacheDiskValue</ObjectName>
+                    <Size>44f,18f</Size>
+                    <Alignment>center</Alignment>
+                    <NumberOfDigits>0</NumberOfDigits>
+                    <Text>.ST %1</Text>
+                    <Connection>
+                      <ConfigKey>[DrumSwap],ai_disk_cache_tracks</ConfigKey>
+                    </Connection>
+                    <Connection>
+                      <ConfigKey>[DrumSwap],ai_disk_cache_tracks</ConfigKey>
+                      <Transform><IsEqual>0</IsEqual><Not/></Transform>
+                      <BindProperty>highlight</BindProperty>
+                    </Connection>
+                  </Number>
+                </Children>
+              </WidgetGroup>
+
+              <!-- Conditional Library Batch Queue Pill (dynamic track/%/ETA tooltip; click opens Pause/Resume/Cancel menu) -->
+              <WidgetGroup>
+                <ObjectName>GrooveCacheBatchBox</ObjectName>
+                <Layout>stacked</Layout>
+                <Size>34f,18f</Size>
+                <Children>
+                  <GrooveBatchPill>
+                    <TooltipId>groove_batch_cancel</TooltipId>
+                    <ObjectName>GrooveCacheBatchCancelBtn</ObjectName>
+                    <Size>34f,18f</Size>
+                    <NumberStates>2</NumberStates>
+                  </GrooveBatchPill>
+                  <Number>
+                    <TooltipId>groove_batch_cancel</TooltipId>
+                    <ObjectName>GrooveCacheBatchValue</ObjectName>
+                    <Size>34f,18f</Size>
+                    <Alignment>center</Alignment>
+                    <NumberOfDigits>0</NumberOfDigits>
+                    <Text>Q %1</Text>
+                    <Connection>
+                      <ConfigKey>[DrumSwap],ai_batch_queued</ConfigKey>
+                    </Connection>
+                  </Number>
+                </Children>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_batch_active</ConfigKey>
+                  <BindProperty>visible</BindProperty>
+                </Connection>
+              </WidgetGroup>
+            </Children>
+          </WidgetGroup>
+
         </Children>
         <Connection>
           <ConfigKey>[Skin],show_maximized_library</ConfigKey>

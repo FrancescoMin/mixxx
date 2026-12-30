@@ -966,3 +966,29 @@ mixxx::AudioSourcePointer SoundSourceProxy::openAudioSource(
             m_pSoundSource->getStreamInfo());
     return mixxx::AudioSourceTrackProxy::create(m_pTrack, m_pSoundSource);
 }
+
+#ifdef __STEM__
+// static
+mixxx::AudioSourcePointer SoundSourceProxy::openShadowStemAudioSource(
+        const QUrl& shadowStemUrl,
+        TrackPointer pTrack,
+        const mixxx::AudioSource::OpenParams& params) {
+    VERIFY_OR_DEBUG_ASSERT(pTrack && !shadowStemUrl.isEmpty()) {
+        return nullptr;
+    }
+    SoundSourceProxy proxy(shadowStemUrl);
+    if (!proxy.openSoundSource(params) || !proxy.m_pSoundSource) {
+        return nullptr;
+    }
+    if (proxy.m_pSoundSource->getSignalInfo().getChannelCount() !=
+            mixxx::audio::ChannelCount::stem()) {
+        proxy.m_pSoundSource->close();
+        return nullptr;
+    }
+    // Deliberately do NOT call pTrack->updateStreamInfoFromSource():
+    // the original stereo Track record (beats, cues, waveform, channels, fileType)
+    // stays 100% untouched in SQLite.
+    return mixxx::AudioSourceTrackProxy::create(
+            std::move(pTrack), proxy.m_pSoundSource);
+}
+#endif

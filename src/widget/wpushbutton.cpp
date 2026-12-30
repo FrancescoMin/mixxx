@@ -239,6 +239,7 @@ void WPushButton::setup(const QDomNode& node, const SkinContext& context) {
 void WPushButton::setStates(int iStates) {
     m_bHovered = false;
     m_bPressed = false;
+    m_bRightPressActive = false;
     m_dragging = false;
     m_iNoStates = iStates;
     m_elideMode = Qt::ElideNone;
@@ -386,9 +387,17 @@ void WPushButton::mousePressEvent(QMouseEvent * e) {
             double emitValue = getControlParameterLeft() == 0.0 ? 1.0 : 0.0;
             setControlParameterLeftDown(emitValue);
             restyleAndRepaint();
+            return;
         }
-        // discharge right clicks here, because is used for latching in PowerWindow mode
-        return;
+        // In PowerWindow mode, a right-click while holding the left button latches
+        // the left press (checked on left release). When the left button is NOT held
+        // and an explicit right-click connection exists (e.g. Stem Smart Solo), allow
+        // the standalone right-click to fall through to the right-click handler.
+        if (!rightClick || m_bPressed ||
+                (QApplication::mouseButtons() & Qt::LeftButton) ||
+                m_rightConnections.empty()) {
+            return;
+        }
     }
 
     if (rightClick) {
@@ -398,6 +407,7 @@ void WPushButton::mousePressEvent(QMouseEvent * e) {
                 m_rightButtonMode == mixxx::control::ButtonMode::Trigger ||
                 m_iNoStates == 1) {
             m_bPressed = true;
+            m_bRightPressActive = true;
             setControlParameterRightDown(1.0);
             restyleAndRepaint();
         }
@@ -407,8 +417,10 @@ void WPushButton::mousePressEvent(QMouseEvent * e) {
     if (leftClick) {
         m_bPressed = true;
         double emitValue;
-        if (m_leftButtonMode == mixxx::control::ButtonMode::Push || m_iNoStates == 1) {
-            // This is either forced to behave like a push button on left-click
+        if (m_leftButtonMode == mixxx::control::ButtonMode::Push ||
+                m_leftButtonMode == mixxx::control::ButtonMode::Trigger ||
+                m_iNoStates == 1) {
+            // This is either forced to behave like a push/trigger button on left-click
             // or this is a push button.
             emitValue = 1.0;
         } else {
@@ -436,6 +448,7 @@ bool WPushButton::event(QEvent* e) {
         // if the window is deactivated while in pressed state
         if (m_bPressed) {
             m_bPressed = false;
+            m_bRightPressActive = false;
             restyleAndRepaint();
         }
     } else if (e->type() == QEvent::Enter) {
@@ -447,12 +460,14 @@ bool WPushButton::event(QEvent* e) {
         if (m_bPressed && !m_dragging) {
             // A Leave event is send instead of a mouseReleaseEvent()
             // fake it to get not stuck in pressed state
+            const Qt::MouseButton releaseBtn =
+                    m_bRightPressActive ? Qt::RightButton : Qt::LeftButton;
             QMouseEvent mouseEvent = QMouseEvent(
                     QEvent::MouseButtonRelease,
                     QPointF(),
                     QPointF(),
                     QPointF(),
-                    Qt::LeftButton,
+                    releaseBtn,
                     Qt::NoButton,
                     Qt::NoModifier,
                     Qt::MouseEventSynthesizedByApplication);
@@ -483,11 +498,21 @@ void WPushButton::mouseReleaseEvent(QMouseEvent * e) {
                 setControlParameterLeftUp(emitValue);
             }
             m_bPressed = false;
+            restyleAndRepaint();
+            return;
         } else if (rightClick) {
-            m_bPressed = false;
+            if (!m_bRightPressActive ||
+                    (QApplication::mouseButtons() & Qt::LeftButton) ||
+                    m_rightConnections.empty()) {
+                m_bPressed = false;
+                m_bRightPressActive = false;
+                restyleAndRepaint();
+                return;
+            }
+            // Standalone right-click with explicit right connection: fall through below.
+        } else {
+            return;
         }
-        restyleAndRepaint();
-        return;
     }
 
     if (rightClick) {
@@ -495,6 +520,7 @@ void WPushButton::mouseReleaseEvent(QMouseEvent * e) {
         // due the lack of visual feedback we do not allow a toggle
         // function
         m_bPressed = false;
+        m_bRightPressActive = false;
         if (m_rightButtonMode == mixxx::control::ButtonMode::Push || m_iNoStates == 1) {
             setControlParameterRightUp(0.0);
         }

@@ -75,8 +75,10 @@ class allshader::WaveformRenderMark : public ::WaveformRenderMarkBase,
             QPointF p2,
             QPointF p3);
 
-    void updateUntilMark(double playPosition, double markerPosition);
-    void updateDigitsNodeForUntilMark(float x);
+    void updateUntilMark(double playPosition,
+            double nextMarkPosition,
+            double prevMarkPosition);
+    void updateDigitsNodeForUntilMark(float playMarkerPos, bool showHotcueBars);
     float getMaxHeightForText(float proportion) const;
     void updateRangeNode(rendergraph::GeometryNode* pNode,
             const QRectF& rect,
@@ -86,6 +88,7 @@ class allshader::WaveformRenderMark : public ::WaveformRenderMarkBase,
             QColor color);
 
     int m_beatsUntilMark;
+    int m_beatsSinceMark;
     double m_timeUntilMark;
     double m_currentBeatPosition;
     double m_nextBeatPosition;

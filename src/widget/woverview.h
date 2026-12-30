@@ -3,11 +3,14 @@
 #include <QColor>
 #include <QList>
 #include <QPixmap>
+#include <cstdint>
+#include <vector>
 
 #include "analyzer/analyzerprogress.h"
 #include "track/track_decl.h"
 #include "track/trackid.h"
 #include "util/parented_ptr.h"
+#include "util/types.h"
 #include "waveform/overviewtype.h"
 #include "waveform/renderers/waveformmarkrange.h"
 #include "waveform/renderers/waveformmarkset.h"
@@ -19,6 +22,7 @@
 
 class PlayerManager;
 class QDomNode;
+class QTimer;
 class SkinContext;
 
 class WOverview : public WWidget, public TrackDropTarget {
@@ -71,6 +75,8 @@ class WOverview : public WWidget, public TrackDropTarget {
     void slotStereoControlChanged(double v);
     void slotMinuteMarkersChanged(bool v);
     void slotScalingChanged();
+    void slotAiStemStateChanged(double v);
+    void slotAiChunkRefreshTimeout();
 
   private:
     // Append the waveform overview pixmap according to available data
@@ -94,6 +100,8 @@ class WOverview : public WWidget, public TrackDropTarget {
     void drawPlayPosition(QPainter* pPainter);
     void drawEndOfTrackFrame(QPainter* pPainter);
     void drawAnalyzerProgress(QPainter* pPainter);
+    void drawAiStemChunks(QPainter* pPainter);
+    void refreshAiStemChunks();
     void drawRangeMarks(QPainter* pPainter, const float& offset, const float& gain);
     void drawMarks(QPainter* pPainter, const float offset, const float gain);
     void drawPickupPosition(QPainter* pPainter);
@@ -148,6 +156,7 @@ class WOverview : public WWidget, public TrackDropTarget {
     bool menuIsCreated();
 
     const QString m_group;
+    PlayerManager* m_pPlayerManager;
     UserSettingsPointer m_pConfig;
 
     mixxx::OverviewType m_type;
@@ -213,6 +222,21 @@ class WOverview : public WWidget, public TrackDropTarget {
     parented_ptr<ControlProxy> m_pReplayGainEnabled;
     parented_ptr<ControlProxy> m_pReplayGainBoost;
     parented_ptr<ControlProxy> m_pReplayGainDefaultBoost;
+
+#ifdef __STEM__
+    parented_ptr<ControlProxy> m_pAiStemEnabledControl;
+    parented_ptr<ControlProxy> m_pAiStemStatusControl;
+    parented_ptr<ControlProxy> m_pAiStemProgressControl;
+    parented_ptr<ControlProxy> m_pAiStemProgressPctControl;
+    parented_ptr<ControlProxy> m_pAiStemDiskCachedControl;
+    parented_ptr<ControlProxy> m_pStemCountControl;
+    parented_ptr<ControlProxy> m_pAiStemActiveControl;
+    QTimer* m_pAiChunkRefreshTimer;
+    std::vector<uint8_t> m_aiChunkStates;
+    SINT m_aiTotalFrames;
+    SINT m_aiChunkFrames;
+    int m_aiPulseStep;
+#endif
 
     QPointF m_timeRulerPos;
     WaveformMarkLabel m_timeRulerPositionLabel;

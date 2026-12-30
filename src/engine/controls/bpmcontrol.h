@@ -114,6 +114,9 @@ class BpmControl : public EngineControl {
     void slotUpdateEngineBpm(double v = 0.0);
     void slotBeatsTranslate(double);
     void slotBeatsTranslateMatchAlignment(double);
+    void slotBeatsSetDownbeat(double);
+    void slotBeatsShiftDownbeatEarlier(double);
+    void slotBeatsShiftDownbeatLater(double);
     void slotToggleBpmLock(double);
     void slotBeatsUndoAdjustment(double value);
 
@@ -178,6 +181,10 @@ class BpmControl : public EngineControl {
     std::unique_ptr<ControlPushButton> m_pTranslateBeats;
     // Button that translates beats to match another playing deck
     std::unique_ptr<ControlPushButton> m_pBeatsTranslateMatchAlignment;
+    // Buttons that set or shift the 4/4 bar downbeat (beat 1) without moving the grid
+    std::unique_ptr<ControlPushButton> m_pBeatsSetDownbeat;
+    std::unique_ptr<ControlPushButton> m_pBeatsShiftDownbeatEarlier;
+    std::unique_ptr<ControlPushButton> m_pBeatsShiftDownbeatLater;
 
     PollingControlProxy m_pThisBeatDistance;
     ControlValueAtomic<double> m_dSyncTargetBeatDistance;

@@ -7,6 +7,8 @@
 #include <QListWidget>
 #include <QModelIndex>
 #include <QVBoxLayout>
+#include <algorithm>
+#include <cmath>
 
 #include "analyzer/analyzerscheduledtrack.h"
 #include "analyzer/analyzersilence.h"
@@ -236,6 +238,10 @@ void WTrackMenu::createMenus() {
     if (featureIsEnabled(Feature::Analyze)) {
         m_pAnalyzeMenu = make_parented<QMenu>(this);
         m_pAnalyzeMenu->setTitle(tr("Analyze"));
+#ifdef __STEM__
+        m_pAiStemsMenu = make_parented<QMenu>(this);
+        m_pAiStemsMenu->setTitle(tr("AI Stems"));
+#endif
     }
 
     if (featureIsEnabled(Feature::SearchRelated)) {
@@ -579,6 +585,28 @@ void WTrackMenu::createActions() {
                 &QAction::triggered,
                 this,
                 &WTrackMenu::slotReanalyzeWithVariableTempo);
+#ifdef __STEM__
+        m_pPreGenerateAiStemsAction =
+                make_parented<QAction>(tr("Pre-generate AI Stems (.stem.mp4)"), this);
+        connect(m_pPreGenerateAiStemsAction,
+                &QAction::triggered,
+                this,
+                &WTrackMenu::slotPreGenerateAiStems);
+
+        m_pRemoveAiStemsCacheAction =
+                make_parented<QAction>(tr("Remove .stem.mp4 from cache"), this);
+        connect(m_pRemoveAiStemsCacheAction,
+                &QAction::triggered,
+                this,
+                &WTrackMenu::slotRemoveAiStemsFromCache);
+
+        m_pCancelAiStemBatchAction =
+                make_parented<QAction>(tr("Cancel AI Stems queue"), this);
+        connect(m_pCancelAiStemBatchAction,
+                &QAction::triggered,
+                this,
+                &WTrackMenu::slotCancelAiStemBatch);
+#endif
     }
 
     // This action is only usable when m_deckGroup is set. That is true only
@@ -755,6 +783,13 @@ void WTrackMenu::setupActions() {
         m_pAnalyzeMenu->addAction(m_pReanalyzeConstBpmAction);
         m_pAnalyzeMenu->addAction(m_pReanalyzeVarBpmAction);
         addMenu(m_pAnalyzeMenu);
+#ifdef __STEM__
+        m_pAiStemsMenu->addAction(m_pPreGenerateAiStemsAction);
+        m_pAiStemsMenu->addAction(m_pRemoveAiStemsCacheAction);
+        m_pAiStemsMenu->addSeparator();
+        m_pAiStemsMenu->addAction(m_pCancelAiStemBatchAction);
+        addMenu(m_pAiStemsMenu);
+#endif
     }
 
     // This action is created only for menus instantiated by deck widgets (e.g.
@@ -1172,6 +1207,55 @@ void WTrackMenu::updateMenus() {
     if (m_pUpdateReplayGainAct) {
         m_pUpdateReplayGainAct->setEnabled(!m_deckGroup.isEmpty());
     }
+
+#ifdef __STEM__
+    if (featureIsEnabled(Feature::Analyze) && m_pAiStemsMenu) {
+        const bool storageAvail = ControlObject::get(
+                                          ConfigKey(QStringLiteral("[DrumSwap]"),
+                                                  QStringLiteral("ai_stem_storage_available"))) >= 0.5;
+        const int batchQueued = static_cast<int>(std::lround(ControlObject::get(
+                ConfigKey(QStringLiteral("[DrumSwap]"),
+                        QStringLiteral("ai_batch_queued")))));
+        PlayerManager* pPm = m_pLibrary ? m_pLibrary->playerManager() : nullptr;
+
+        int totalEligible = 0;
+        int cachedCount = 0;
+        if (pPm) {
+            const TrackPointerList tracks = getTrackPointers();
+            for (const TrackPointer& pSelTrack : tracks) {
+                if (!pSelTrack || !pSelTrack->getStemInfo().isEmpty()) {
+                    continue;
+                }
+                ++totalEligible;
+                if (pPm->hasCachedAiStemForLocationFast(pSelTrack->getLocation())) {
+                    ++cachedCount;
+                }
+            }
+        } else {
+            totalEligible = getTrackCount();
+        }
+        const int uncachedCount = std::max(0, totalEligible - cachedCount);
+
+        m_pPreGenerateAiStemsAction->setText(
+                uncachedCount > 0
+                        ? tr("Pre-generate AI Stems (.stem.mp4) [%1]").arg(uncachedCount)
+                        : tr("Pre-generate AI Stems (.stem.mp4)"));
+        m_pPreGenerateAiStemsAction->setEnabled(storageAvail && uncachedCount > 0);
+
+        m_pRemoveAiStemsCacheAction->setText(
+                cachedCount > 0
+                        ? tr("Remove .stem.mp4 from cache [%1]").arg(cachedCount)
+                        : tr("Remove .stem.mp4 from cache"));
+        m_pRemoveAiStemsCacheAction->setEnabled(cachedCount > 0);
+
+        m_pCancelAiStemBatchAction->setVisible(batchQueued > 0);
+        m_pCancelAiStemBatchAction->setEnabled(batchQueued > 0);
+        if (batchQueued > 0) {
+            m_pCancelAiStemBatchAction->setText(
+                    tr("Cancel AI Stems queue (%1 remaining)").arg(batchQueued));
+        }
+    }
+#endif
 
     if (m_pTranslateBeatsHalf) {
         m_pTranslateBeatsHalf->setEnabled(!m_deckGroup.isEmpty());
@@ -1805,6 +1889,35 @@ void WTrackMenu::slotReanalyzeWithVariableTempo() {
     options.useFixedTempo = false;
     addToAnalysis(options);
 }
+
+#ifdef __STEM__
+void WTrackMenu::slotPreGenerateAiStems() {
+    if (!m_pLibrary) {
+        return;
+    }
+    const TrackPointerList tracks = getTrackPointers();
+    if (!tracks.isEmpty()) {
+        emit m_pLibrary->preGenerateAiStems(tracks);
+    }
+}
+
+void WTrackMenu::slotRemoveAiStemsFromCache() {
+    if (!m_pLibrary) {
+        return;
+    }
+    const TrackPointerList tracks = getTrackPointers();
+    if (!tracks.isEmpty()) {
+        emit m_pLibrary->removeAiStemsFromCache(tracks);
+    }
+}
+
+void WTrackMenu::slotCancelAiStemBatch() {
+    if (!m_pLibrary) {
+        return;
+    }
+    emit m_pLibrary->cancelAiStemBatch();
+}
+#endif
 
 void WTrackMenu::slotLockBpm() {
     lockBpm(true);

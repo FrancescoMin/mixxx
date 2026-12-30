@@ -1,0 +1,520 @@
+<!--
+  Compact toggleable Drum Swap strip for LateNight Full & Compact decks.
+  Visibility controlled via [Skin],show_drum_swap.
+  Bound to [Channel<ChanNum>_groove] and [GrooveBank].
+-->
+<Template>
+  <SetVariable name="GrooveGroup">[Channel<Variable name="ChanNum"/>_groove]</SetVariable>
+
+  <WidgetGroup>
+    <ObjectName>GrooveStrip</ObjectName>
+    <Layout>vertical</Layout>
+    <SizePolicy>me,f</SizePolicy>
+    <Children>
+
+      <!-- Row A: AI Badge + % | Slots 1..8 | Rate 1/2x 1x 2x | Swap Gain -->
+      <WidgetGroup>
+        <ObjectName>GrooveRow</ObjectName>
+        <Layout>horizontal</Layout>
+        <SizePolicy>me,f</SizePolicy>
+        <Children>
+
+          <!-- AI Status Badge (read-only indicator; border highlight = ai_stem_chunk_ready) -->
+          <WidgetGroup>
+            <ObjectName>GrooveAiBox</ObjectName>
+            <Layout>horizontal</Layout>
+            <SizePolicy>min,f</SizePolicy>
+            <Children>
+              <PushButton>
+                <TooltipId>groove_ai_badge</TooltipId>
+                <ObjectName>GrooveAiBadge</ObjectName>
+                <Size>48f,20f</Size>
+                <NumberStates>8</NumberStates>
+                <State>
+                  <Number>0</Number>
+                  <Text>AI</Text>
+                  <Alignment>center</Alignment>
+                </State>
+                <State>
+                  <Number>1</Number>
+                  <Text>AI…</Text>
+                  <Alignment>center</Alignment>
+                </State>
+                <State>
+                  <Number>2</Number>
+                  <Text>CACHED</Text>
+                  <Alignment>center</Alignment>
+                </State>
+                <State>
+                  <Number>3</Number>
+                  <Text>CPU</Text>
+                  <Alignment>center</Alignment>
+                </State>
+                <State>
+                  <Number>4</Number>
+                  <Text>NO AI</Text>
+                  <Alignment>center</Alignment>
+                </State>
+                <State>
+                  <Number>5</Number>
+                  <Text>AI OFF</Text>
+                  <Alignment>center</Alignment>
+                </State>
+                <State>
+                  <Number>6</Number>
+                  <Text>DISK</Text>
+                  <Alignment>center</Alignment>
+                </State>
+                <State>
+                  <Number>7</Number>
+                  <Text>SAV…</Text>
+                  <Alignment>center</Alignment>
+                </State>
+                <Connection>
+                  <ConfigKey><Variable name="GrooveGroup"/>,ai_stem_badge_display</ConfigKey>
+                  <ConnectValueFromWidget>false</ConnectValueFromWidget>
+                </Connection>
+                <Connection>
+                  <ConfigKey><Variable name="GrooveGroup"/>,ai_stem_badge_click</ConfigKey>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                  <ConnectValueToWidget>false</ConnectValueToWidget>
+                </Connection>
+                <Connection>
+                  <ConfigKey>[DrumSwap],open_groove_preferences</ConfigKey>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>RightButton</ButtonState>
+                  <ConnectValueToWidget>false</ConnectValueToWidget>
+                </Connection>
+              </PushButton>
+
+              <Number>
+                <TooltipId>groove_ai_progress</TooltipId>
+                <ObjectName>GrooveAiPct</ObjectName>
+                <Size>28f,20f</Size>
+                <Alignment>center</Alignment>
+                <NumberOfDigits>0</NumberOfDigits>
+                <Text>%1%</Text>
+                <Connection>
+                  <ConfigKey><Variable name="GrooveGroup"/>,ai_stem_progress_pct</ConfigKey>
+                </Connection>
+              </Number>
+            </Children>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,ai_stem_chunk_ready</ConfigKey>
+              <BindProperty>highlight</BindProperty>
+            </Connection>
+          </WidgetGroup>
+
+          <WidgetGroup><Size>2f,1f</Size></WidgetGroup>
+
+          <!-- Compact AI Mode (2S|4S) + Persistence (RAM|.ST) selectors -->
+          <WidgetGroup>
+            <ObjectName>GrooveAiModeGroup</ObjectName>
+            <Layout>horizontal</Layout>
+            <SizePolicy>min,f</SizePolicy>
+            <Children>
+              <PushButton>
+                <TooltipId>groove_ai_mode_2s</TooltipId>
+                <ObjectName>GrooveAiMode2sBtn</ObjectName>
+                <Size>18f,20f</Size>
+                <NumberStates>2</NumberStates>
+                <State><Number>0</Number><Text>2S</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>2S</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_stem_mode</ConfigKey>
+                  <Transform><IsEqual>0</IsEqual></Transform>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                </Connection>
+              </PushButton>
+              <PushButton>
+                <TooltipId>groove_ai_mode_4s</TooltipId>
+                <ObjectName>GrooveAiMode4sBtn</ObjectName>
+                <Size>18f,20f</Size>
+                <NumberStates>3</NumberStates>
+                <State><Number>0</Number><Text>4S</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>4S</Text><Alignment>center</Alignment></State>
+                <State><Number>2</Number><Text>4S</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_stem_mode</ConfigKey>
+                  <Transform><IsEqual>1</IsEqual></Transform>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                  <ConnectValueToWidget>false</ConnectValueToWidget>
+                </Connection>
+                <Connection>
+                  <ConfigKey>[DrumSwap],ai_stem_mode_display</ConfigKey>
+                  <ConnectValueFromWidget>false</ConnectValueFromWidget>
+                </Connection>
+              </PushButton>
+              <WidgetGroup><Size>2f,1f</Size></WidgetGroup>
+              <WidgetGroup>
+                <Layout>stacked</Layout>
+                <Size>32f,20f</Size>
+                <Children>
+                  <PushButton>
+                    <TooltipId>groove_ai_storage_toggle</TooltipId>
+                    <ObjectName>GrooveAiStorageOverlay</ObjectName>
+                    <Size>32f,20f</Size>
+                    <NumberStates>2</NumberStates>
+                    <Connection>
+                      <ConfigKey>[DrumSwap],ai_stem_storage</ConfigKey>
+                      <ButtonState>LeftButton</ButtonState>
+                    </Connection>
+                  </PushButton>
+                  <PushButton>
+                    <ObjectName>GrooveAiStorageBtn</ObjectName>
+                    <Size>32f,20f</Size>
+                    <NumberStates>3</NumberStates>
+                    <State><Number>0</Number><Text>RAM</Text><Alignment>center</Alignment></State>
+                    <State><Number>1</Number><Text>.ST</Text><Alignment>center</Alignment></State>
+                    <State><Number>2</Number><Text>.ST*</Text><Alignment>center</Alignment></State>
+                    <Connection>
+                      <ConfigKey>[DrumSwap],ai_stem_storage_display</ConfigKey>
+                      <ConnectValueFromWidget>false</ConnectValueFromWidget>
+                    </Connection>
+                  </PushButton>
+                </Children>
+              </WidgetGroup>
+            </Children>
+          </WidgetGroup>
+
+          <WidgetGroup><Size>2f,1f</Size></WidgetGroup>
+
+          <!-- Slots 1..8 (empty=dim, preset=cyan border, captured=amber border; left=swap, right=capture target) -->
+          <WidgetGroup>
+            <ObjectName>GrooveSlotsContainer</ObjectName>
+            <Layout>horizontal</Layout>
+            <SizePolicy>min,f</SizePolicy>
+            <Children>
+              <Template src="skins:LateNight/decks/groove_slot_button.xml">
+                <SetVariable name="SlotIdx">0</SetVariable>
+                <SetVariable name="SlotLabel">1</SetVariable>
+              </Template>
+              <Template src="skins:LateNight/decks/groove_slot_button.xml">
+                <SetVariable name="SlotIdx">1</SetVariable>
+                <SetVariable name="SlotLabel">2</SetVariable>
+              </Template>
+              <Template src="skins:LateNight/decks/groove_slot_button.xml">
+                <SetVariable name="SlotIdx">2</SetVariable>
+                <SetVariable name="SlotLabel">3</SetVariable>
+              </Template>
+              <Template src="skins:LateNight/decks/groove_slot_button.xml">
+                <SetVariable name="SlotIdx">3</SetVariable>
+                <SetVariable name="SlotLabel">4</SetVariable>
+              </Template>
+              <Template src="skins:LateNight/decks/groove_slot_button.xml">
+                <SetVariable name="SlotIdx">4</SetVariable>
+                <SetVariable name="SlotLabel">5</SetVariable>
+              </Template>
+              <Template src="skins:LateNight/decks/groove_slot_button.xml">
+                <SetVariable name="SlotIdx">5</SetVariable>
+                <SetVariable name="SlotLabel">6</SetVariable>
+              </Template>
+              <Template src="skins:LateNight/decks/groove_slot_button.xml">
+                <SetVariable name="SlotIdx">6</SetVariable>
+                <SetVariable name="SlotLabel">7</SetVariable>
+              </Template>
+              <Template src="skins:LateNight/decks/groove_slot_button.xml">
+                <SetVariable name="SlotIdx">7</SetVariable>
+                <SetVariable name="SlotLabel">8</SetVariable>
+              </Template>
+            </Children>
+          </WidgetGroup>
+
+          <WidgetGroup><Size>2f,1f</Size></WidgetGroup>
+
+          <!-- Rate Multiplier: 1/2x | 1x | 2x -->
+          <WidgetGroup>
+            <ObjectName>GrooveRateGroup</ObjectName>
+            <Layout>horizontal</Layout>
+            <SizePolicy>min,f</SizePolicy>
+            <Children>
+              <PushButton>
+                <TooltipId>groove_rate_half</TooltipId>
+                <ObjectName>GrooveOptBtn</ObjectName>
+                <Size>24f,20f</Size>
+                <NumberStates>2</NumberStates>
+                <State><Number>0</Number><Text>½x</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>½x</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey><Variable name="GrooveGroup"/>,drum_swap_rate_mult</ConfigKey>
+                  <Transform><IsEqual>0.5</IsEqual></Transform>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                </Connection>
+              </PushButton>
+              <PushButton>
+                <TooltipId>groove_rate_one</TooltipId>
+                <ObjectName>GrooveOptBtn</ObjectName>
+                <Size>22f,20f</Size>
+                <NumberStates>2</NumberStates>
+                <State><Number>0</Number><Text>1x</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>1x</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey><Variable name="GrooveGroup"/>,drum_swap_rate_mult</ConfigKey>
+                  <Transform><IsEqual>1</IsEqual></Transform>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                </Connection>
+              </PushButton>
+              <PushButton>
+                <TooltipId>groove_rate_double</TooltipId>
+                <ObjectName>GrooveOptBtn</ObjectName>
+                <Size>22f,20f</Size>
+                <NumberStates>2</NumberStates>
+                <State><Number>0</Number><Text>2x</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>2x</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey><Variable name="GrooveGroup"/>,drum_swap_rate_mult</ConfigKey>
+                  <Transform><IsEqual>2</IsEqual></Transform>
+                  <EmitOnDownPress>true</EmitOnDownPress>
+                  <ButtonState>LeftButton</ButtonState>
+                </Connection>
+              </PushButton>
+            </Children>
+          </WidgetGroup>
+
+          <WidgetGroup><Size>2f,1f</Size></WidgetGroup>
+
+          <!-- Swap Gain Knob -->
+          <KnobComposed>
+            <TooltipId>groove_swap_gain</TooltipId>
+            <ObjectName>GrooveGainKnob</ObjectName>
+            <Size>20f,20f</Size>
+            <Knob>skins:LateNight/<Variable name="KnobScheme"/>/knobs/knob_indicator_small_blue.svg</Knob>
+            <BackPath>skins:LateNight/<Variable name="KnobScheme"/>/knobs/knob_bg_small.svg</BackPath>
+            <MinAngle><Variable name="PotiMinAngle"/></MinAngle>
+            <MaxAngle><Variable name="PotiMaxAngle"/></MaxAngle>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_swap_gain</ConfigKey>
+            </Connection>
+          </KnobComposed>
+
+          <WidgetGroup><Size>3f,1f</Size></WidgetGroup>
+
+          <!-- Active Groove Slot Name + BPM readout (elides cleanly in Compact deck) -->
+          <GrooveSlotLabel>
+            <TooltipId>groove_slot_label</TooltipId>
+            <ObjectName>GrooveSlotNameLabel</ObjectName>
+            <Group><Variable name="GrooveGroup"/></Group>
+            <Size>60me,20f</Size>
+            <Alignment>left</Alignment>
+          </GrooveSlotLabel>
+
+        </Children>
+      </WidgetGroup><!-- Row A -->
+
+      <!-- Row B: SWAP | CAP + 1/2/4B | ROLL | TRANS | REL + ECO/BRK/SPN -->
+      <WidgetGroup>
+        <ObjectName>GrooveRow</ObjectName>
+        <Layout>horizontal</Layout>
+        <SizePolicy>me,f</SizePolicy>
+        <Children>
+
+          <!-- SWAP (2-state toggle overlay + 4-state blinking Armed display) -->
+          <WidgetGroup>
+            <Layout>stacked</Layout>
+            <Size>48f,20f</Size>
+            <Children>
+              <PushButton>
+                <TooltipId>groove_swap_btn</TooltipId>
+                <ObjectName>GrooveSwapOverlay</ObjectName>
+                <Size>48f,20f</Size>
+                <NumberStates>2</NumberStates>
+                <Connection>
+                  <ConfigKey><Variable name="GrooveGroup"/>,drum_swap_enabled</ConfigKey>
+                  <ButtonState>LeftButton</ButtonState>
+                </Connection>
+              </PushButton>
+              <PushButton>
+                <ObjectName>GrooveSwapBtn</ObjectName>
+                <Size>48f,20f</Size>
+                <NumberStates>4</NumberStates>
+                <State><Number>0</Number><Text>SWAP</Text><Alignment>center</Alignment></State>
+                <State><Number>1</Number><Text>SWAP</Text><Alignment>center</Alignment></State>
+                <State><Number>2</Number><Text>ARM</Text><Alignment>center</Alignment></State>
+                <State><Number>3</Number><Text>ARM</Text><Alignment>center</Alignment></State>
+                <Connection>
+                  <ConfigKey><Variable name="GrooveGroup"/>,drum_swap_display</ConfigKey>
+                  <ConnectValueFromWidget>false</ConnectValueFromWidget>
+                </Connection>
+              </PushButton>
+            </Children>
+          </WidgetGroup>
+
+          <WidgetGroup><Size>4f,1f</Size></WidgetGroup>
+
+          <!-- CAPTURE Trigger + Target Slot (→1..8) + 1/2/4 Bars -->
+          <PushButton>
+            <TooltipId>groove_capture_btn</TooltipId>
+            <ObjectName>GrooveCapBtn</ObjectName>
+            <Size>34f,20f</Size>
+            <NumberStates>2</NumberStates>
+            <State><Number>0</Number><Text>CAP</Text><Alignment>center</Alignment></State>
+            <State><Number>1</Number><Text>CAP</Text><Alignment>center</Alignment></State>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_capture_trigger</ConfigKey>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_capture_active</ConfigKey>
+              <ConnectValueFromWidget>false</ConnectValueFromWidget>
+            </Connection>
+          </PushButton>
+
+          <Number>
+            <TooltipId>groove_capture_target</TooltipId>
+            <ObjectName>GrooveCapTarget</ObjectName>
+            <Size>22f,20f</Size>
+            <Alignment>center</Alignment>
+            <NumberOfDigits>0</NumberOfDigits>
+            <Text>S%1</Text>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_capture_target_display</ConfigKey>
+            </Connection>
+          </Number>
+
+          <PushButton>
+            <TooltipId>groove_capture_1b</TooltipId>
+            <ObjectName>GrooveOptBtn</ObjectName>
+            <Size>22f,20f</Size>
+            <NumberStates>2</NumberStates>
+            <State><Number>0</Number><Text>1B</Text><Alignment>center</Alignment></State>
+            <State><Number>1</Number><Text>1B</Text><Alignment>center</Alignment></State>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_capture_bars</ConfigKey>
+              <Transform><IsEqual>1</IsEqual></Transform>
+              <EmitOnDownPress>true</EmitOnDownPress>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+          <PushButton>
+            <TooltipId>groove_capture_2b</TooltipId>
+            <ObjectName>GrooveOptBtn</ObjectName>
+            <Size>22f,20f</Size>
+            <NumberStates>2</NumberStates>
+            <State><Number>0</Number><Text>2B</Text><Alignment>center</Alignment></State>
+            <State><Number>1</Number><Text>2B</Text><Alignment>center</Alignment></State>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_capture_bars</ConfigKey>
+              <Transform><IsEqual>2</IsEqual></Transform>
+              <EmitOnDownPress>true</EmitOnDownPress>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+          <PushButton>
+            <TooltipId>groove_capture_4b</TooltipId>
+            <ObjectName>GrooveOptBtn</ObjectName>
+            <Size>22f,20f</Size>
+            <NumberStates>2</NumberStates>
+            <State><Number>0</Number><Text>4B</Text><Alignment>center</Alignment></State>
+            <State><Number>1</Number><Text>4B</Text><Alignment>center</Alignment></State>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_capture_bars</ConfigKey>
+              <Transform><IsEqual>4</IsEqual></Transform>
+              <EmitOnDownPress>true</EmitOnDownPress>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+
+          <WidgetGroup><Size>6f,1f</Size></WidgetGroup>
+
+          <!-- DrumFXBus: ROLL | TRANS | REL + Mode -->
+          <PushButton>
+            <TooltipId>groove_roll_btn</TooltipId>
+            <ObjectName>GrooveFxBtn</ObjectName>
+            <Size>38f,20f</Size>
+            <NumberStates>2</NumberStates>
+            <State><Number>0</Number><Text>ROLL</Text><Alignment>center</Alignment></State>
+            <State><Number>1</Number><Text>ROLL</Text><Alignment>center</Alignment></State>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_roll_enabled</ConfigKey>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+
+          <PushButton>
+            <TooltipId>groove_trans_btn</TooltipId>
+            <ObjectName>GrooveFxBtn</ObjectName>
+            <Size>42f,20f</Size>
+            <NumberStates>2</NumberStates>
+            <State><Number>0</Number><Text>TRNS</Text><Alignment>center</Alignment></State>
+            <State><Number>1</Number><Text>TRNS</Text><Alignment>center</Alignment></State>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_trans_enabled</ConfigKey>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+
+          <PushButton>
+            <TooltipId>groove_release_btn</TooltipId>
+            <ObjectName>GrooveFxBtn</ObjectName>
+            <Size>32f,20f</Size>
+            <NumberStates>2</NumberStates>
+            <State><Number>0</Number><Text>REL</Text><Alignment>center</Alignment></State>
+            <State><Number>1</Number><Text>REL</Text><Alignment>center</Alignment></State>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_release_enabled</ConfigKey>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+
+          <WidgetGroup><Size>2f,1f</Size></WidgetGroup>
+
+          <PushButton>
+            <TooltipId>groove_release_echo</TooltipId>
+            <ObjectName>GrooveOptBtn</ObjectName>
+            <Size>30f,20f</Size>
+            <NumberStates>2</NumberStates>
+            <State><Number>0</Number><Text>ECO</Text><Alignment>center</Alignment></State>
+            <State><Number>1</Number><Text>ECO</Text><Alignment>center</Alignment></State>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_release_mode</ConfigKey>
+              <Transform><IsEqual>0</IsEqual></Transform>
+              <EmitOnDownPress>true</EmitOnDownPress>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+          <PushButton>
+            <TooltipId>groove_release_brake</TooltipId>
+            <ObjectName>GrooveOptBtn</ObjectName>
+            <Size>30f,20f</Size>
+            <NumberStates>2</NumberStates>
+            <State><Number>0</Number><Text>BRK</Text><Alignment>center</Alignment></State>
+            <State><Number>1</Number><Text>BRK</Text><Alignment>center</Alignment></State>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_release_mode</ConfigKey>
+              <Transform><IsEqual>1</IsEqual></Transform>
+              <EmitOnDownPress>true</EmitOnDownPress>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+          <PushButton>
+            <TooltipId>groove_release_backspin</TooltipId>
+            <ObjectName>GrooveOptBtn</ObjectName>
+            <Size>30f,20f</Size>
+            <NumberStates>2</NumberStates>
+            <State><Number>0</Number><Text>SPN</Text><Alignment>center</Alignment></State>
+            <State><Number>1</Number><Text>SPN</Text><Alignment>center</Alignment></State>
+            <Connection>
+              <ConfigKey><Variable name="GrooveGroup"/>,drum_release_mode</ConfigKey>
+              <Transform><IsEqual>2</IsEqual></Transform>
+              <EmitOnDownPress>true</EmitOnDownPress>
+              <ButtonState>LeftButton</ButtonState>
+            </Connection>
+          </PushButton>
+
+          <WidgetGroup><SizePolicy>me,f</SizePolicy></WidgetGroup>
+
+        </Children>
+      </WidgetGroup><!-- Row B -->
+
+    </Children>
+    <Connection>
+      <ConfigKey persist="true">[Skin],show_drum_swap</ConfigKey>
+      <BindProperty>visible</BindProperty>
+    </Connection>
+  </WidgetGroup>
+</Template>

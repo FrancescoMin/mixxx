@@ -200,6 +200,18 @@ DlgPrefWaveform::DlgPrefWaveform(
             QOverload<int>::of(&QSpinBox::valueChanged),
             beatGridAlphaSlider,
             &QSlider::setValue);
+    connect(beatGridHighlightDownbeatsCheckBox,
+            &QCheckBox::toggled,
+            this,
+            &DlgPrefWaveform::slotSetBeatGridHighlightDownbeats);
+    connect(beatGridShowBarNumbersCheckBox,
+            &QCheckBox::toggled,
+            this,
+            &DlgPrefWaveform::slotSetBeatGridShowBarNumbers);
+    connect(hotcueBarDistancesCheckBox,
+            &QCheckBox::toggled,
+            this,
+            &DlgPrefWaveform::slotSetHotcueBarDistances);
 
     connect(useWaveformCheckBox,
             &QCheckBox::clicked,
@@ -422,6 +434,12 @@ void DlgPrefWaveform::slotUpdate() {
     playMarkerPositionSlider->setValue(static_cast<int>(pFactory->getPlayMarkerPosition() * 100));
     beatGridAlphaSpinBox->setValue(pFactory->getBeatGridAlpha());
     beatGridAlphaSlider->setValue(pFactory->getBeatGridAlpha());
+    beatGridHighlightDownbeatsCheckBox->setChecked(
+            pFactory->getBeatGridHighlightDownbeats());
+    beatGridShowBarNumbersCheckBox->setChecked(
+            pFactory->getBeatGridShowBarNumbers());
+    hotcueBarDistancesCheckBox->setChecked(
+            pFactory->getHotcueBarDistances());
 
     untilMarkShowBeatsCheckBox->setChecked(pFactory->getUntilMarkShowBeats());
     untilMarkShowTimeCheckBox->setChecked(pFactory->getUntilMarkShowTime());
@@ -546,6 +564,12 @@ void DlgPrefWaveform::slotResetToDefaults() {
     // Beat grid alpha default is 90
     beatGridAlphaSlider->setValue(90);
     beatGridAlphaSpinBox->setValue(90);
+    beatGridHighlightDownbeatsCheckBox->setChecked(
+            WaveformWidgetFactory::kBeatGridHighlightDownbeatsDefault);
+    beatGridShowBarNumbersCheckBox->setChecked(
+            WaveformWidgetFactory::kBeatGridShowBarNumbersDefault);
+    hotcueBarDistancesCheckBox->setChecked(
+            WaveformWidgetFactory::kHotcueBarDistancesDefault);
 
     // 50 (center) is default
     playMarkerPositionSlider->setValue(50);
@@ -755,6 +779,9 @@ void DlgPrefWaveform::updateWaveformGeneralOptionsEnabled() {
     endOfTrackWarningTimeSpinBox->setEnabled(enabled);
     beatGridAlphaSlider->setEnabled(enabled);
     beatGridAlphaSpinBox->setEnabled(enabled);
+    beatGridHighlightDownbeatsCheckBox->setEnabled(enabled);
+    beatGridShowBarNumbersCheckBox->setEnabled(enabled);
+    hotcueBarDistancesCheckBox->setEnabled(enabled);
     playMarkerPositionSlider->setEnabled(enabled);
     defaultZoomComboBox->setEnabled(enabled);
     synchronizeZoomCheckBox->setEnabled(enabled);
@@ -888,6 +915,21 @@ void DlgPrefWaveform::slotClearCachedWaveforms() {
 void DlgPrefWaveform::slotSetBeatGridAlpha(int alpha) {
     m_pConfig->setValue(ConfigKey(kWaveformGroup, QStringLiteral("beatGridAlpha")), alpha);
     WaveformWidgetFactory::instance()->setDisplayBeatGridAlpha(alpha);
+    notifyQmlWaveformSettingsChanged();
+}
+
+void DlgPrefWaveform::slotSetBeatGridHighlightDownbeats(bool checked) {
+    WaveformWidgetFactory::instance()->setBeatGridHighlightDownbeats(checked);
+    notifyQmlWaveformSettingsChanged();
+}
+
+void DlgPrefWaveform::slotSetBeatGridShowBarNumbers(bool checked) {
+    WaveformWidgetFactory::instance()->setBeatGridShowBarNumbers(checked);
+    notifyQmlWaveformSettingsChanged();
+}
+
+void DlgPrefWaveform::slotSetHotcueBarDistances(bool checked) {
+    WaveformWidgetFactory::instance()->setHotcueBarDistances(checked);
     notifyQmlWaveformSettingsChanged();
 }
 

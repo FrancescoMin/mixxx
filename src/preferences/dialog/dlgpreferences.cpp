@@ -29,6 +29,9 @@
 #include "preferences/dialog/dlgprefcolors.h"
 #include "preferences/dialog/dlgprefdeck.h"
 #include "preferences/dialog/dlgprefeffects.h"
+#ifdef __STEM__
+#include "preferences/dialog/dlgprefgroove.h"
+#endif
 #include "preferences/dialog/dlgprefinterface.h"
 #include "preferences/dialog/dlgprefmixer.h"
 #include "preferences/dialog/dlgprefwaveform.h"
@@ -62,7 +65,8 @@ DlgPreferences::DlgPreferences(
         std::shared_ptr<EffectsManager> pEffectsManager,
         std::shared_ptr<SettingsManager> pSettingsManager,
         std::shared_ptr<Library> pLibrary,
-        bool includeWaveformPreferences)
+        bool includeWaveformPreferences,
+        std::shared_ptr<PlayerManager> pPlayerManager)
         : m_allPages(),
           m_pConfig(pSettingsManager->settings()),
           m_pageSizeHint(QSize(0, 0)) {
@@ -206,6 +210,15 @@ DlgPreferences::DlgPreferences(
             tr("Effects"),
             "ic_preferences_effects.svg");
 
+#ifdef __STEM__
+    m_groovePage = PreferencesPage(
+            new DlgPrefGroove(this, m_pConfig, pPlayerManager),
+            new QTreeWidgetItem(contentsTreeWidget, QTreeWidgetItem::Type));
+    addPageWidget(m_groovePage,
+            tr("Groove & AI Stems"),
+            "ic_preferences_groove.svg");
+#endif
+
     addPageWidget(PreferencesPage(
                           new DlgPrefAutoDJ(this, m_pConfig),
                           new QTreeWidgetItem(contentsTreeWidget, QTreeWidgetItem::Type)),
@@ -327,6 +340,15 @@ void DlgPreferences::showSoundHardwarePage(
 void DlgPreferences::showSoundHardwareInputPage() {
     showSoundHardwarePage(mixxx::preferences::SoundHardwareTab::Input);
 }
+
+#ifdef __STEM__
+void DlgPreferences::showGroovePage() {
+    if (m_groovePage.pTreeItem != nullptr && m_groovePage.pDlg != nullptr) {
+        switchToPage(m_groovePage.pTreeItem->text(0), m_groovePage.pDlg);
+        contentsTreeWidget->setCurrentItem(m_groovePage.pTreeItem);
+    }
+}
+#endif
 
 bool DlgPreferences::eventFilter(QObject* o, QEvent* e) {
     // Send a close signal if dialog is closing

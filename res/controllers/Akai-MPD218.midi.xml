@@ -1,0 +1,285 @@
+<?xml version="1.0" encoding="utf-8"?>
+<MixxxControllerPreset mixxxVersion="2.5+" schemaVersion="1">
+    <info>
+        <name>Akai MPD218 (Drum Swap + Stems)</name>
+        <author>Custom</author>
+        <description>Custom MIDI mapping for Akai MPD218. Controls Drum Swap (pads 1-4, Bank A/B, Gain) on Decks 1 &amp; 2, 4-Stem isolator knobs (Drums, Inst = Bass+Other linked, Vocal) on Decks 1 &amp; 2, and 5 Sampler pads + global Sampler Gain.</description>
+    </info>
+    <controller id="MPD218">
+        <scriptfiles>
+            <file functionprefix="AkaiMPD218" filename="Akai-MPD218-scripts.js"/>
+        </scriptfiles>
+        <controls>
+            <!-- ==================== DECK 1: DRUM SWAP ==================== -->
+            <control>
+                <group>[Channel1_groove]</group>
+                <key>AkaiMPD218.drumSwapPad</key>
+                <description>Deck 1 Drum Swap Pad 1 (Slot 1 / Bank B Slot 5)</description>
+                <status>0x99</status>
+                <midino>0x40</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel1_groove]</group>
+                <key>AkaiMPD218.drumSwapPad</key>
+                <description>Deck 1 Drum Swap Pad 2 (Slot 2 / Bank B Slot 6)</description>
+                <status>0x99</status>
+                <midino>0x41</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel1_groove]</group>
+                <key>AkaiMPD218.drumSwapPad</key>
+                <description>Deck 1 Drum Swap Pad 3 (Slot 3 / Bank B Slot 7)</description>
+                <status>0x99</status>
+                <midino>0x42</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel1_groove]</group>
+                <key>AkaiMPD218.drumSwapPad</key>
+                <description>Deck 1 Drum Swap Pad 4 (Slot 4 / Bank B Slot 8)</description>
+                <status>0x99</status>
+                <midino>0x43</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel1_groove]</group>
+                <key>AkaiMPD218.drumSwapBankA</key>
+                <description>Deck 1 Drum Swap Bank A</description>
+                <status>0x99</status>
+                <midino>0x38</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel1_groove]</group>
+                <key>AkaiMPD218.drumSwapBankB</key>
+                <description>Deck 1 Drum Swap Bank B</description>
+                <status>0x99</status>
+                <midino>0x39</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel1_groove]</group>
+                <key>AkaiMPD218.drumSwapGain</key>
+                <description>Deck 1 Drum Swap Gain</description>
+                <status>0xB0</status>
+                <midino>0x14</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+
+            <!-- ==================== DECK 2: DRUM SWAP ==================== -->
+            <control>
+                <group>[Channel2_groove]</group>
+                <key>AkaiMPD218.drumSwapPad</key>
+                <description>Deck 2 Drum Swap Pad 1 (Slot 1 / Bank B Slot 5)</description>
+                <status>0x99</status>
+                <midino>0x3C</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel2_groove]</group>
+                <key>AkaiMPD218.drumSwapPad</key>
+                <description>Deck 2 Drum Swap Pad 2 (Slot 2 / Bank B Slot 6)</description>
+                <status>0x99</status>
+                <midino>0x3D</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel2_groove]</group>
+                <key>AkaiMPD218.drumSwapPad</key>
+                <description>Deck 2 Drum Swap Pad 3 (Slot 3 / Bank B Slot 7)</description>
+                <status>0x99</status>
+                <midino>0x3E</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel2_groove]</group>
+                <key>AkaiMPD218.drumSwapPad</key>
+                <description>Deck 2 Drum Swap Pad 4 (Slot 4 / Bank B Slot 8)</description>
+                <status>0x99</status>
+                <midino>0x3F</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel2_groove]</group>
+                <key>AkaiMPD218.drumSwapBankA</key>
+                <description>Deck 2 Drum Swap Bank A</description>
+                <status>0x99</status>
+                <midino>0x34</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel2_groove]</group>
+                <key>AkaiMPD218.drumSwapBankB</key>
+                <description>Deck 2 Drum Swap Bank B</description>
+                <status>0x99</status>
+                <midino>0x35</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel2_groove]</group>
+                <key>AkaiMPD218.drumSwapGain</key>
+                <description>Deck 2 Drum Swap Gain</description>
+                <status>0xB0</status>
+                <midino>0x15</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+
+            <!-- ==================== DECK 1: STEM ISOLATOR KNOBS ==================== -->
+            <control>
+                <group>[Channel1_Stem1]</group>
+                <key>volume</key>
+                <description>Deck 1 Stem Drums Volume</description>
+                <status>0xB0</status>
+                <midino>0x0E</midino>
+                <options>
+                    <normal/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel1]</group>
+                <key>AkaiMPD218.stemInstVolume</key>
+                <description>Deck 1 Stem Inst Volume (Bass Stem2 + Other Stem3 linked)</description>
+                <status>0xB0</status>
+                <midino>0x03</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel1_Stem4]</group>
+                <key>volume</key>
+                <description>Deck 1 Stem Vocal Volume</description>
+                <status>0xB0</status>
+                <midino>0x0C</midino>
+                <options>
+                    <normal/>
+                </options>
+            </control>
+
+            <!-- ==================== DECK 2: STEM ISOLATOR KNOBS ==================== -->
+            <control>
+                <group>[Channel2_Stem1]</group>
+                <key>volume</key>
+                <description>Deck 2 Stem Drums Volume</description>
+                <status>0xB0</status>
+                <midino>0x0F</midino>
+                <options>
+                    <normal/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel2]</group>
+                <key>AkaiMPD218.stemInstVolume</key>
+                <description>Deck 2 Stem Inst Volume (Bass Stem2 + Other Stem3 linked)</description>
+                <status>0xB0</status>
+                <midino>0x09</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+            <control>
+                <group>[Channel2_Stem4]</group>
+                <key>volume</key>
+                <description>Deck 2 Stem Vocal Volume</description>
+                <status>0xB0</status>
+                <midino>0x0D</midino>
+                <options>
+                    <normal/>
+                </options>
+            </control>
+
+            <!-- ==================== SAMPLERS ==================== -->
+            <control>
+                <group>[Sampler1]</group>
+                <key>cue_gotoandplay</key>
+                <description>Sampler 1 Trigger</description>
+                <status>0x99</status>
+                <midino>0x30</midino>
+                <options>
+                    <normal/>
+                </options>
+            </control>
+            <control>
+                <group>[Sampler2]</group>
+                <key>cue_gotoandplay</key>
+                <description>Sampler 2 Trigger</description>
+                <status>0x99</status>
+                <midino>0x31</midino>
+                <options>
+                    <normal/>
+                </options>
+            </control>
+            <control>
+                <group>[Sampler3]</group>
+                <key>cue_gotoandplay</key>
+                <description>Sampler 3 Trigger</description>
+                <status>0x99</status>
+                <midino>0x32</midino>
+                <options>
+                    <normal/>
+                </options>
+            </control>
+            <control>
+                <group>[Sampler4]</group>
+                <key>cue_gotoandplay</key>
+                <description>Sampler 4 Trigger</description>
+                <status>0x99</status>
+                <midino>0x33</midino>
+                <options>
+                    <normal/>
+                </options>
+            </control>
+            <control>
+                <group>[Sampler5]</group>
+                <key>cue_gotoandplay</key>
+                <description>Sampler 5 Trigger</description>
+                <status>0x99</status>
+                <midino>0x2C</midino>
+                <options>
+                    <normal/>
+                </options>
+            </control>
+            <control>
+                <group>[Sampler1]</group>
+                <key>AkaiMPD218.samplerGain</key>
+                <description>Global Sampler Gain (Samplers 1-8)</description>
+                <status>0xB0</status>
+                <midino>0x10</midino>
+                <options>
+                    <script-binding/>
+                </options>
+            </control>
+        </controls>
+        <outputs/>
+    </controller>
+</MixxxControllerPreset>

@@ -5,6 +5,9 @@
 #include <QtDebug>
 
 #include "analyzer/analyzersilence.h"
+#ifdef __STEM__
+#include "engine/groove/ai/permanentstemstore.h"
+#endif
 #include "moc_cachingreaderworker.cpp"
 #include "sources/soundsourceproxy.h"
 #include "track/track.h"
@@ -184,6 +187,9 @@ void CachingReaderWorker::closeAudioSource() {
 
 void CachingReaderWorker::unloadTrack() {
     closeAudioSource();
+#ifdef __STEM__
+    m_shadowStemLoaded.store(false, std::memory_order_release);
+#endif
 
     const auto update = ReaderStatusUpdate::trackUnloaded();
     m_pReaderStatusFIFO->writeBlocking(&update, 1);
@@ -218,8 +224,37 @@ void CachingReaderWorker::loadTrack(const TrackPointer& pTrack) {
     config.setChannelCount(m_maxSupportedChannel);
 #ifdef __STEM__
     config.setStemMask(stemMask);
-#endif
+    m_shadowStemLoaded.store(false, std::memory_order_release);
+    bool shadowStemLoaded = false;
+    if (m_maxSupportedChannel == mixxx::audio::ChannelCount::stem() &&
+            pTrack->getStemInfo().isEmpty()) {
+        if (auto* pStore = m_pPermanentStemStore.load(std::memory_order_acquire)) {
+            const QString shadowPath = pStore->findValidStemPath(pTrack);
+            if (!shadowPath.isEmpty()) {
+                auto pShadowSource = SoundSourceProxy::openShadowStemAudioSource(
+                        QUrl::fromLocalFile(shadowPath), pTrack, config);
+                if (pShadowSource && !pShadowSource->frameIndexRange().empty()) {
+                    m_pAudioSource = std::move(pShadowSource);
+                    shadowStemLoaded = true;
+                    kLogger.info() << m_group
+                                   << "Shadow-loaded permanent .stem.mp4 (0 ms / 0 MB RAM):"
+                                   << shadowPath
+                                   << "for" << pTrack->getLocation();
+                } else {
+                    kLogger.warning()
+                            << m_group
+                            << "Failed to open cached permanent .stem.mp4, falling back to original stereo track:"
+                            << shadowPath;
+                }
+            }
+        }
+    }
+    if (!shadowStemLoaded) {
+        m_pAudioSource = SoundSourceProxy(pTrack).openAudioSource(config);
+    }
+#else
     m_pAudioSource = SoundSourceProxy(pTrack).openAudioSource(config);
+#endif
     if (!m_pAudioSource) {
         kLogger.warning()
                 << m_group
@@ -296,6 +331,10 @@ void CachingReaderWorker::loadTrack(const TrackPointer& pTrack) {
     // The engine must not request any chunks before receiving the
     // trackLoaded() signal
     DEBUG_ASSERT(!m_pChunkReadRequestFIFO->readAvailable());
+
+#ifdef __STEM__
+    m_shadowStemLoaded.store(shadowStemLoaded, std::memory_order_release);
+#endif
 
     emit trackLoaded(
             pTrack,

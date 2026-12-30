@@ -8,15 +8,18 @@
 #include <QDropEvent>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPainter>
 
 #include "engine/controls/cuecontrol.h"
 #include "mixer/playerinfo.h"
 #include "moc_whotcuebutton.cpp"
 #include "skin/legacy/skincontext.h"
+#include "track/beats.h"
 #include "track/track.h"
 #include "util/defs.h"
 #include "util/dnd.h"
 #include "util/valuetransformer.h"
+#include "waveform/waveformwidgetfactory.h"
 #include "widget/controlwidgetconnection.h"
 #include "widget/wbasewidget.h"
 
@@ -35,7 +38,8 @@ WHotcueButton::WHotcueButton(QWidget* pParent, const QString& group)
           m_cueColorDimThreshold(kDefaultDimBrightThreshold),
           m_bCueColorDimmed(false),
           m_bCueColorIsLight(false),
-          m_bCueColorIsDark(false) {
+          m_bCueColorIsDark(false),
+          m_barDistanceSignedBeats(0) {
     setAcceptDrops(true);
 }
 
@@ -98,6 +102,7 @@ void WHotcueButton::setup(const QDomNode& node, const SkinContext& context) {
             this,
             ControlFlag::NoAssertIfMissing);
     m_pCoPosition->connectValueChanged(this, &WHotcueButton::slotUpdateDirection);
+    m_pCoPosition->connectValueChanged(this, &WHotcueButton::slotUpdateBarDistance);
     m_pCoEndPosition = make_parented<ControlProxy>(
             createConfigKey(QStringLiteral("endposition")),
             this,
@@ -109,6 +114,21 @@ void WHotcueButton::setup(const QDomNode& node, const SkinContext& context) {
             createConfigKey(QStringLiteral("status")),
             this,
             ControlFlag::NoAssertIfMissing);
+
+    m_pCoPlayPosition = make_parented<ControlProxy>(
+            ConfigKey(m_group, QStringLiteral("playposition")),
+            this,
+            ControlFlag::NoAssertIfMissing);
+    m_pCoTrackSamples = make_parented<ControlProxy>(
+            ConfigKey(m_group, QStringLiteral("track_samples")),
+            this,
+            ControlFlag::NoAssertIfMissing);
+    m_pCoGuiTick = make_parented<ControlProxy>(
+            ConfigKey(QStringLiteral("[App]"), QStringLiteral("gui_tick_50ms_period_s")),
+            this,
+            ControlFlag::NoAssertIfMissing);
+    m_pCoGuiTick->connectValueChanged(this, &WHotcueButton::slotUpdateBarDistance);
+    slotUpdateBarDistance();
 
     addConnection(std::make_unique<ControlParameterWidgetConnection>(
                           this,
@@ -341,6 +361,71 @@ void WHotcueButton::slotUpdateDirection(double) {
             ? QStringLiteral("forward")
             : QStringLiteral("backward");
     restyleAndRepaint();
+}
+
+void WHotcueButton::slotUpdateBarDistance(double) {
+    QString newText;
+    int newSignedBeats = 0;
+
+    const bool enabled = WaveformWidgetFactory::isCreated() &&
+            WaveformWidgetFactory::instance()->getHotcueBarDistances();
+    if (enabled && isVisible() && readDisplayValue() > 0 &&
+            m_pCoPosition && m_pCoPlayPosition && m_pCoTrackSamples) {
+        const double cueSamplePos = m_pCoPosition->get();
+        const double trackSamples = m_pCoTrackSamples->get();
+        if (cueSamplePos >= 0.0 && trackSamples > 0.0) {
+            const TrackPointer pTrack = PlayerInfo::instance().getTrackInfo(m_group);
+            const mixxx::BeatsPointer pBeats = pTrack ? pTrack->getBeats() : nullptr;
+            if (pBeats) {
+                const double playSamplePos = m_pCoPlayPosition->get() * trackSamples;
+                const auto signedBeats = pBeats->signedBeatsFromCue(
+                        mixxx::audio::FramePos::fromEngineSamplePos(playSamplePos),
+                        mixxx::audio::FramePos::fromEngineSamplePos(cueSamplePos));
+                if (signedBeats.has_value()) {
+                    newSignedBeats = *signedBeats;
+                    newText = mixxx::Beats::formatBarsBeatsDistance(newSignedBeats);
+                }
+            }
+        }
+    }
+
+    if (newText != m_barDistanceText || newSignedBeats != m_barDistanceSignedBeats) {
+        m_barDistanceText = newText;
+        m_barDistanceSignedBeats = newSignedBeats;
+        update();
+    }
+}
+
+void WHotcueButton::paintEvent(QPaintEvent* pEvent) {
+    WPushButton::paintEvent(pEvent);
+
+    if (m_barDistanceText.isEmpty() || readDisplayValue() == 0) {
+        return;
+    }
+
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+
+    const int badgeHeight = height() >= 24 ? 11 : 9;
+    const QRect badgeRect(1, height() - badgeHeight - 1, width() - 2, badgeHeight);
+
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(QColor(0, 0, 0, 180));
+    painter.drawRoundedRect(badgeRect, 2.0, 2.0);
+
+    QFont font = painter.font();
+    font.setPixelSize(height() >= 24 ? 9 : 7);
+    font.setBold(true);
+    painter.setFont(font);
+
+    // Subtle color coding: amber/white for remaining (-), mint for elapsed (+), red-white on 0.0
+    const QColor textColor = m_barDistanceSignedBeats < 0
+            ? QColor(0xFF, 0xE5, 0x8F)
+            : (m_barDistanceSignedBeats > 0
+                              ? QColor(0xA8, 0xF0, 0xC6)
+                              : QColor(0xFF, 0x6B, 0x6B));
+    painter.setPen(textColor);
+    painter.drawText(badgeRect, Qt::AlignCenter, m_barDistanceText);
 }
 
 void WHotcueButton::slotTypeChanged(double type) {

@@ -7,10 +7,16 @@
 #include <QPaintEvent>
 #include <QPainter>
 #include <QPen>
+#include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 
 #include "analyzer/analyzerprogress.h"
 #include "control/controlproxy.h"
+#ifdef __STEM__
+#include "engine/channels/enginedeck.h"
+#include "engine/groove/ai/ramstemtrackbuffer.h"
+#endif
 #include "engine/engine.h"
 #include "mixer/playermanager.h"
 #include "moc_woverview.cpp"
@@ -43,6 +49,7 @@ WOverview::WOverview(
         QWidget* parent)
         : WWidget(parent),
           m_group(group),
+          m_pPlayerManager(pPlayerManager),
           m_pConfig(pConfig),
           m_type(OverviewType::RGB),
           m_stereo(true),
@@ -77,7 +84,16 @@ WOverview::WOverview(
                   QStringLiteral("track_samples")),
           m_playpositionControl(
                   m_group,
-                  QStringLiteral("playposition")) {
+                  QStringLiteral("playposition"))
+#ifdef __STEM__
+          ,
+          m_pAiStemActiveControl(nullptr),
+          m_pAiChunkRefreshTimer(nullptr),
+          m_aiTotalFrames(0),
+          m_aiChunkFrames(0),
+          m_aiPulseStep(0)
+#endif
+{
     m_endOfTrackControl = make_parented<ControlProxy>(
             m_group, QStringLiteral("end_of_track"), this, ControlFlag::NoAssertIfMissing);
     m_endOfTrackControl->connectValueChanged(this, &WOverview::onEndOfTrackChange);
@@ -141,6 +157,50 @@ WOverview::WOverview(
 
     connect(pPlayerManager, &PlayerManager::trackAnalyzerProgress,
             this, &WOverview::onTrackAnalyzerProgress);
+
+#ifdef __STEM__
+    if (PlayerManager::isDeckGroup(m_group)) {
+        const QString grooveGroup = EngineDeck::getGroupForGroove(m_group);
+        m_pAiStemEnabledControl = make_parented<ControlProxy>(
+                grooveGroup, QStringLiteral("ai_stem_enabled"), this, ControlFlag::NoAssertIfMissing);
+        m_pAiStemStatusControl = make_parented<ControlProxy>(
+                grooveGroup, QStringLiteral("ai_stem_status"), this, ControlFlag::NoAssertIfMissing);
+        m_pAiStemProgressControl = make_parented<ControlProxy>(
+                grooveGroup, QStringLiteral("ai_stem_progress"), this, ControlFlag::NoAssertIfMissing);
+        m_pAiStemProgressPctControl = make_parented<ControlProxy>(
+                grooveGroup,
+                QStringLiteral("ai_stem_progress_pct"),
+                this,
+                ControlFlag::NoAssertIfMissing);
+        m_pAiStemDiskCachedControl = make_parented<ControlProxy>(
+                grooveGroup,
+                QStringLiteral("ai_stem_disk_cached"),
+                this,
+                ControlFlag::NoAssertIfMissing);
+        m_pStemCountControl = make_parented<ControlProxy>(
+                m_group, QStringLiteral("stem_count"), this, ControlFlag::NoAssertIfMissing);
+        m_pAiStemActiveControl = make_parented<ControlProxy>(
+                grooveGroup,
+                QStringLiteral("ai_stem_active"),
+                this,
+                ControlFlag::NoAssertIfMissing);
+
+        m_pAiStemEnabledControl->connectValueChanged(this, &WOverview::slotAiStemStateChanged);
+        m_pAiStemStatusControl->connectValueChanged(this, &WOverview::slotAiStemStateChanged);
+        m_pAiStemProgressControl->connectValueChanged(this, &WOverview::slotAiStemStateChanged);
+        m_pAiStemProgressPctControl->connectValueChanged(this, &WOverview::slotAiStemStateChanged);
+        m_pAiStemDiskCachedControl->connectValueChanged(this, &WOverview::slotAiStemStateChanged);
+        m_pStemCountControl->connectValueChanged(this, &WOverview::slotAiStemStateChanged);
+        m_pAiStemActiveControl->connectValueChanged(this, &WOverview::slotAiStemStateChanged);
+
+        m_pAiChunkRefreshTimer = new QTimer(this);
+        m_pAiChunkRefreshTimer->setInterval(200);
+        connect(m_pAiChunkRefreshTimer,
+                &QTimer::timeout,
+                this,
+                &WOverview::slotAiChunkRefreshTimeout);
+    }
+#endif
 }
 
 void WOverview::setup(const QDomNode& node, const SkinContext& context) {
@@ -375,6 +435,7 @@ void WOverview::slotTrackLoaded([[maybe_unused]] TrackPointer pTrack) {
     if (m_pCurrentTrack) {
         updateCues(m_pCurrentTrack->getCuePoints());
     }
+    refreshAiStemChunks();
     update();
 }
 
@@ -402,6 +463,15 @@ void WOverview::slotLoadingTrack(TrackPointer pNewTrack, [[maybe_unused]] TrackP
     // signal has been received.
     m_trackLoaded = false;
     m_endOfTrack = false;
+#ifdef __STEM__
+    m_aiChunkStates.clear();
+    m_aiTotalFrames = 0;
+    m_aiChunkFrames = 0;
+    m_aiPulseStep = 0;
+    if (m_pAiChunkRefreshTimer != nullptr) {
+        m_pAiChunkRefreshTimer->stop();
+    }
+#endif
 
     if (pNewTrack) {
         m_pCurrentTrack = pNewTrack;
@@ -735,6 +805,7 @@ void WOverview::paintEvent(QPaintEvent*) {
         drawPlayPosition(&painter);
         drawEndOfTrackFrame(&painter);
         drawAnalyzerProgress(&painter);
+        drawAiStemChunks(&painter);
 
         double trackSamples = getTrackSamples();
         if (trackSamples > 0) {
@@ -973,6 +1044,220 @@ void WOverview::drawAnalyzerProgress(QPainter* pPainter) {
         //: Text on waveform overview when file is cached from source
         paintText(tr("Loading track..."), pPainter);
     }
+}
+
+void WOverview::slotAiStemStateChanged(double) {
+    refreshAiStemChunks();
+    update();
+}
+
+void WOverview::slotAiChunkRefreshTimeout() {
+#ifdef __STEM__
+    m_aiPulseStep = (m_aiPulseStep + 1) & 0x0F;
+    refreshAiStemChunks();
+    update();
+#endif
+}
+
+void WOverview::refreshAiStemChunks() {
+#ifdef __STEM__
+    if (!m_pPlayerManager || !m_pAiStemEnabledControl || !m_pCurrentTrack || !m_trackLoaded) {
+        m_aiChunkStates.clear();
+        m_aiTotalFrames = 0;
+        m_aiChunkFrames = 0;
+        if (m_pAiChunkRefreshTimer != nullptr) {
+            m_pAiChunkRefreshTimer->stop();
+        }
+        return;
+    }
+
+    const bool aiEnabled = m_pAiStemEnabledControl->toBool();
+    const bool hasNativeTrackStems =
+            m_pCurrentTrack && !m_pCurrentTrack->getStemInfo().isEmpty();
+    const int diskCached = m_pAiStemDiskCachedControl
+            ? static_cast<int>(std::lround(m_pAiStemDiskCachedControl->get()))
+            : 0;
+    const bool aiActive =
+            m_pAiStemActiveControl && m_pAiStemActiveControl->toBool();
+    const bool nativeStem = hasNativeTrackStems ||
+            (m_pStemCountControl && (m_pStemCountControl->get() > 0.5) && !aiActive &&
+                    diskCached == 0);
+    if ((!aiEnabled && diskCached == 0) || nativeStem) {
+        m_aiChunkStates.clear();
+        m_aiTotalFrames = 0;
+        m_aiChunkFrames = 0;
+        if (m_pAiChunkRefreshTimer != nullptr) {
+            m_pAiChunkRefreshTimer->stop();
+        }
+        return;
+    }
+
+    if (diskCached == 2 && !aiActive) {
+        // Shadow-loaded .stem.mp4: no RAM chunk buffer to poll.
+        m_aiChunkStates.clear();
+        m_aiTotalFrames = 0;
+        m_aiChunkFrames = 0;
+        if (m_pAiChunkRefreshTimer != nullptr) {
+            m_pAiChunkRefreshTimer->stop();
+        }
+        return;
+    }
+
+    m_pPlayerManager->copyAiStemChunkStatesForTrack(
+            m_pCurrentTrack, &m_aiChunkStates, &m_aiTotalFrames, &m_aiChunkFrames);
+
+    if (m_pAiChunkRefreshTimer != nullptr) {
+        const int status = m_pAiStemStatusControl
+                ? static_cast<int>(std::lround(m_pAiStemStatusControl->get()))
+                : 0;
+        const double progress = m_pAiStemProgressControl
+                ? m_pAiStemProgressControl->get()
+                : 0.0;
+        const bool isWorking = (status == 1) || (status == 3 && progress < 0.9999) ||
+                (diskCached == 1);
+        if (isWorking) {
+            if (!m_pAiChunkRefreshTimer->isActive()) {
+                m_pAiChunkRefreshTimer->start();
+            }
+        } else {
+            m_pAiChunkRefreshTimer->stop();
+        }
+    }
+#endif
+}
+
+void WOverview::drawAiStemChunks(QPainter* pPainter) {
+#ifdef __STEM__
+    if (!m_trackLoaded || !m_pAiStemEnabledControl) {
+        return;
+    }
+    const bool hasNativeTrackStems =
+            m_pCurrentTrack && !m_pCurrentTrack->getStemInfo().isEmpty();
+    if (hasNativeTrackStems) {
+        return;
+    }
+
+    const int diskCached = m_pAiStemDiskCachedControl
+            ? static_cast<int>(std::lround(m_pAiStemDiskCachedControl->get()))
+            : 0;
+    const bool aiActive =
+            m_pAiStemActiveControl && m_pAiStemActiveControl->toBool();
+    const qreal totalLen = static_cast<qreal>(length());
+
+    // U6: Visual continuity for permanent .stem.mp4 (DISK) and active export (SAV...).
+    // Draw the emerald DISK line when shadow-loaded (stem_count > 0 && !aiActive)
+    // OR while AI stems are enabled on a RAM-separated track already saved on disk.
+    const bool shadowOrAiEnabled =
+            m_pAiStemEnabledControl->toBool() ||
+            (!aiActive && m_pStemCountControl && m_pStemCountControl->get() > 0.5);
+    if (diskCached == 2 && shadowOrAiEnabled) {
+        PainterScope painterScope(pPainter);
+        pPainter->setPen(Qt::NoPen);
+        const qreal lineThickness = std::max<qreal>(2.0, 2.0 * m_scaleFactor);
+        const QColor kDiskEmerald(46, 204, 113, 215);
+        if (m_orientation == Qt::Horizontal) {
+            pPainter->fillRect(
+                    QRectF(0.0, static_cast<qreal>(height()) - lineThickness, totalLen, lineThickness),
+                    kDiskEmerald);
+        } else {
+            pPainter->fillRect(
+                    QRectF(static_cast<qreal>(width()) - lineThickness, 0.0, lineThickness, totalLen),
+                    kDiskEmerald);
+        }
+        return;
+    }
+
+    const double ramProgress = m_pAiStemProgressControl
+            ? m_pAiStemProgressControl->get()
+            : 0.0;
+    if (diskCached == 1 && (m_aiChunkStates.empty() || ramProgress >= 0.9999)) {
+        // Active FFmpeg .stem.mp4 export progress bar in amber.
+        PainterScope painterScope(pPainter);
+        pPainter->setPen(Qt::NoPen);
+        const qreal barThickness = std::max<qreal>(3.0, 3.5 * m_scaleFactor);
+        const double pct = m_pAiStemProgressPctControl
+                ? std::clamp(m_pAiStemProgressPctControl->get(), 0.0, 100.0) / 100.0
+                : 0.0;
+        const qreal filledLen = std::max<qreal>(2.0, totalLen * pct);
+        const QColor kTrackBg(115, 115, 125, 70);
+        const QColor kSavingAmber(245, 158, 11, 225);
+        if (m_orientation == Qt::Horizontal) {
+            const qreal y = static_cast<qreal>(height()) - barThickness;
+            pPainter->fillRect(QRectF(0.0, y, totalLen, barThickness), kTrackBg);
+            pPainter->fillRect(QRectF(0.0, y, filledLen, barThickness), kSavingAmber);
+        } else {
+            const qreal x = static_cast<qreal>(width()) - barThickness;
+            pPainter->fillRect(QRectF(x, 0.0, barThickness, totalLen), kTrackBg);
+            pPainter->fillRect(QRectF(x, 0.0, barThickness, filledLen), kSavingAmber);
+        }
+        return;
+    }
+
+    if (m_aiChunkStates.empty() || m_aiTotalFrames <= 0 ||
+            m_aiChunkFrames <= 0 || !m_pAiStemEnabledControl->toBool()) {
+        return;
+    }
+    if (m_pStemCountControl && m_pStemCountControl->get() > 0.5 && !aiActive) {
+        return;
+    }
+
+    PainterScope painterScope(pPainter);
+    pPainter->setPen(Qt::NoPen);
+
+    const qreal barThickness = std::max<qreal>(3.0, 3.5 * m_scaleFactor);
+    const qreal totalFramesD = static_cast<qreal>(m_aiTotalFrames);
+    const auto numChunks = static_cast<SINT>(m_aiChunkStates.size());
+
+    // Gentle pulse between alpha 140..235 on 5 Hz timer for Processing chunks.
+    const int phase = (m_aiPulseStep < 8) ? m_aiPulseStep : (15 - m_aiPulseStep);
+    const int processingAlpha = 140 + (phase * 95) / 7;
+
+    const QColor kReadyColor(0, 210, 175, 205);
+    const QColor kProcessingColor(255, 175, 0, processingAlpha);
+    const QColor kEmptyColor(115, 115, 125, 50);
+    const QColor kFailedColor(220, 65, 65, 195);
+
+    for (SINT i = 0; i < numChunks; ++i) {
+        const SINT startFrame = i * m_aiChunkFrames;
+        const SINT endFrame = std::min<SINT>(m_aiTotalFrames, startFrame + m_aiChunkFrames);
+        if (endFrame <= startFrame) {
+            continue;
+        }
+        const qreal pos0 = (static_cast<qreal>(startFrame) / totalFramesD) * totalLen;
+        const qreal pos1 = (static_cast<qreal>(endFrame) / totalFramesD) * totalLen;
+        const qreal segLen = std::max<qreal>(1.0, pos1 - pos0);
+
+        QColor fillColor = kEmptyColor;
+        switch (static_cast<mixxx::groove::ai::ChunkState>(
+                m_aiChunkStates[static_cast<std::size_t>(i)])) {
+        case mixxx::groove::ai::ChunkState::Ready:
+            fillColor = kReadyColor;
+            break;
+        case mixxx::groove::ai::ChunkState::Processing:
+            fillColor = kProcessingColor;
+            break;
+        case mixxx::groove::ai::ChunkState::Failed:
+            fillColor = kFailedColor;
+            break;
+        case mixxx::groove::ai::ChunkState::Empty:
+        default:
+            fillColor = kEmptyColor;
+            break;
+        }
+
+        if (m_orientation == Qt::Horizontal) {
+            pPainter->fillRect(
+                    QRectF(pos0, static_cast<qreal>(height()) - barThickness, segLen, barThickness),
+                    fillColor);
+        } else {
+            pPainter->fillRect(
+                    QRectF(static_cast<qreal>(width()) - barThickness, pos0, barThickness, segLen),
+                    fillColor);
+        }
+    }
+#else
+    Q_UNUSED(pPainter);
+#endif
 }
 
 void WOverview::drawRangeMarks(QPainter* pPainter, const float& offset, const float& gain) {

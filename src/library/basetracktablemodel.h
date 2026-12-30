@@ -283,6 +283,12 @@ class BaseTrackTableModel : public QAbstractTableModel, public TrackModel {
     /// will tell the view(s) to repaint date columns when visible
     void slotEmitDataChangedForDateColumns();
 
+#ifdef __STEM__
+    /// Called via signal from StemCacheChangedBroadcaster,
+    /// will tell the view(s) to repaint Filetype (· .STEM badge) when visible
+    void slotEmitDataChangedForFiletypeColumn();
+#endif
+
   private:
     QVariant rawSiblingValue(
             const QModelIndex& index,

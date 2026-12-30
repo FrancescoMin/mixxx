@@ -37,11 +37,19 @@ LibraryTest::LibraryTest()
           m_keyNotationCO(mixxx::library::prefs::kKeyNotationConfigKey) {
     CoverArtCache::createInstance();
     DateFormatChangedBroadcaster::createInstance();
+#ifdef __STEM__
+    StemCacheChangedBroadcaster::ensureInstance();
+#endif
 }
 
 LibraryTest::~LibraryTest() {
     CoverArtCache::destroy();
     DateFormatChangedBroadcaster::destroy();
+#ifdef __STEM__
+    if (StemCacheChangedBroadcaster::isCreated()) {
+        StemCacheChangedBroadcaster::destroy();
+    }
+#endif
 }
 
 TrackPointer LibraryTest::getOrAddTrackByLocation(
